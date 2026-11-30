@@ -666,7 +666,7 @@ async def file_main_video(path: str = "", _key: str = Depends(verify_api_key)):
     video = await asyncio.to_thread(destination_guard.main_video, Path(src))
     if video is None:
         return {"ok": False, "detail": "No hay ningún vídeo en esa ruta"}
-    return {"ok": True, "path": str(video)}
+    return {"ok": True, "path": str(video), "size": video.stat().st_size}
 
 
 @router.post("/api/files/queue/add")

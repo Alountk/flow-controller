@@ -227,7 +227,7 @@ export async function queueAdd(
 }
 
 /** The video inside a copied file or folder, for the rename dialog. */
-export async function fetchMainVideo(path: string): Promise<{ ok: boolean; path?: string; detail?: string }> {
+export async function fetchMainVideo(path: string): Promise<{ ok: boolean; path?: string; size?: number; detail?: string }> {
   const res = await apiFetch(`/api/files/main-video?path=${encodeURIComponent(path)}`, {})
   return res.json()
 }

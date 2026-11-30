@@ -29,7 +29,7 @@ def test_a_file_is_its_own_video(root):
     movie = root / "A.mkv"
     movie.write_bytes(b"x")
 
-    assert _get(movie) == {"ok": True, "path": str(movie)}
+    assert _get(movie) == {"ok": True, "path": str(movie), "size": 1}
 
 
 def test_a_folder_answers_its_biggest_video(root):
@@ -39,7 +39,7 @@ def test_a_folder_answers_its_biggest_video(root):
     (folder / "movie.mkv").write_bytes(b"x" * 100)
     (folder / "readme.txt").write_bytes(b"x" * 500)
 
-    assert _get(folder) == {"ok": True, "path": str(folder / "movie.mkv")}
+    assert _get(folder) == {"ok": True, "path": str(folder / "movie.mkv"), "size": 100}
 
 
 def test_a_folder_without_video_says_so(root):
