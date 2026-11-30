@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Seguimiento } from '../../pages/Seguimiento.tsx'
-import { completeQueueOp, queueCancel, queueStatus, type QueueOp } from '../../shared/api/files.ts'
+import { completeQueueOp, fetchMainVideo, queueCancel, queueStatus, type QueueOp } from '../../shared/api/files.ts'
 import type { MuxTask } from '../../shared/api/mixer.ts'
 import type { ActionsResponse, Trace, TraceResponse } from '../../shared/types.ts'
 
@@ -25,6 +25,7 @@ vi.mock('../../shared/api/files', () => ({
   queueStatus: vi.fn(),
   queueCancel: vi.fn(),
   completeQueueOp: vi.fn(),
+  fetchMainVideo: vi.fn(),
 }))
 
 const queueStatusMock = vi.mocked(queueStatus)
@@ -532,13 +533,16 @@ describe('what each row draws', () => {
     expect(container.querySelector('.sg-pct')).toHaveTextContent('50% — 1.0 GB / 2.0 GB')
   })
 
-  it('shows the file size under the path, and nothing when the client sent none', () => {
-    const { container, rerender } = renderView(resp([trace({ stage: 'downloaded', destination: '/lib/Movie' })]))
-    expect(container.querySelector('.sg-size')).toHaveTextContent('6.3 GB')
+  it('shows the size on disk for a finished download, falling back to the client size', async () => {
+    vi.mocked(fetchMainVideo).mockResolvedValue({ ok: true, path: '/lib/Movie/x.mkv', size: 3 * 1024 ** 3 })
+    const done = renderView(resp([trace({ stage: 'downloaded', destination: '/lib/Movie' })]))
+    await waitFor(() => expect(done.container.querySelector('.sg-size')).toHaveTextContent('3.0 GB'))
+    expect(done.container.querySelector('.sg-size')).toHaveAttribute('title', 'Tamaño en disco')
+  })
 
-    rerender(<></>)
-    const none = renderView(resp([trace({ stage: 'downloaded', destination: '/lib/Movie', torrent: { ...trace().torrent!, size: null } })]))
-    expect(none.container.querySelector('.sg-size')).toBeNull()
+  it('keeps the client size while the file is still downloading', () => {
+    const { container } = renderView(resp([trace({ stage: 'downloading', destination: '/lib/Movie' })]))
+    expect(container.querySelector('.sg-size')).toHaveTextContent('6.3 GB')
   })
 
   it('never invents a number the payload does not carry', () => {

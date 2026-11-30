@@ -11,7 +11,7 @@ import {
   type TraceResponse,
   type TraceStage,
 } from '../shared/types.ts'
-import { completeQueueOp, queueCancel, queueStatus, type QueueOp } from '../shared/api/files.ts'
+import { completeQueueOp, fetchMainVideo, queueCancel, queueStatus, type QueueOp } from '../shared/api/files.ts'
 import {
   listTasks,
   cancelTask,
@@ -275,6 +275,16 @@ function TraceRow({
         : []
   const quality = qualityOf(trace.title)
   const path = cardPath(trace)
+  // What the file weighs now, to compare with a copy whose name changed: the
+  // client's size is the download's, and a finished one may no longer be listed.
+  const diskQuery = useQuery({
+    queryKey: ['trace-disk-size', path],
+    queryFn: () => fetchMainVideo(path),
+    enabled: !!path && trace.stage !== 'downloading',
+    staleTime: 60_000,
+  })
+  const onDisk = diskQuery.data?.ok ? (diskQuery.data.size ?? 0) : 0
+  const size = onDisk || trace.torrent?.size || 0
 
   return (
     <article
@@ -303,10 +313,10 @@ function TraceRow({
               <span>{path}</span>
             </div>
           )}
-          {!!trace.torrent?.size && (
-            <div className="sg-path sg-size" title="Tamaño de la descarga">
+          {size > 0 && (
+            <div className="sg-path sg-size" title={onDisk ? 'Tamaño en disco' : 'Tamaño de la descarga'}>
               <Icon name="hard_drive" size={13} />
-              <span>{formatBytes(trace.torrent.size)}</span>
+              <span>{formatBytes(size)}</span>
             </div>
           )}
         </div>
