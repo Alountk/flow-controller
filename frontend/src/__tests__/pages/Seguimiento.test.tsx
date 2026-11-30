@@ -532,6 +532,15 @@ describe('what each row draws', () => {
     expect(container.querySelector('.sg-pct')).toHaveTextContent('50% — 1.0 GB / 2.0 GB')
   })
 
+  it('shows the file size under the path, and nothing when the client sent none', () => {
+    const { container, rerender } = renderView(resp([trace({ stage: 'downloaded', destination: '/lib/Movie' })]))
+    expect(container.querySelector('.sg-size')).toHaveTextContent('6.3 GB')
+
+    rerender(<></>)
+    const none = renderView(resp([trace({ stage: 'downloaded', destination: '/lib/Movie', torrent: { ...trace().torrent!, size: null } })]))
+    expect(none.container.querySelector('.sg-size')).toBeNull()
+  })
+
   it('never invents a number the payload does not carry', () => {
     // No speed, no ETA on the row: `/api/trace` has no such field. The row
     // shows progress and path only — a guessed speed would be a lie.

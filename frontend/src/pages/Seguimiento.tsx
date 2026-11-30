@@ -303,6 +303,12 @@ function TraceRow({
               <span>{path}</span>
             </div>
           )}
+          {!!trace.torrent?.size && (
+            <div className="sg-path sg-size" title="Tamaño de la descarga">
+              <Icon name="hard_drive" size={13} />
+              <span>{formatBytes(trace.torrent.size)}</span>
+            </div>
+          )}
         </div>
         <div className="sg-col-life">
           <TraceStepper trace={trace} phase={copyPhase} />
