@@ -73,12 +73,13 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
   }, [item])
 
   const scan = useMutation({
-    mutationFn: () => scanForMovies(
+    mutationFn: (listAll: boolean = false) => scanForMovies(
       item.source,
       currentPath,
       item.type === 'movie' ? item.id : undefined,
       item.type === 'series' ? item.id : undefined,
       customTitle.trim() || undefined,
+      listAll,
     ),
     onSuccess: (result) => {
       setScanResult(result)
@@ -248,7 +249,7 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
 
             <button
               className="action-btn search-all"
-              onClick={() => scan.mutate()}
+              onClick={() => scan.mutate(false)}
               disabled={!currentPath || scan.isPending}
             >
               {scan.isPending ? 'Escaneando...' : <><Icon name="search" size={16} /> Buscar "{item.title}" en esta carpeta</>}
@@ -316,6 +317,16 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
                 <div className="wanted-empty">Ningún resultado coincide con el filtro</div>
               ) : (
                 <div className="wanted-empty">No se encontraron archivos para "{item.title}"</div>
+              )}
+
+              {!scanResult.listed_all && (
+                <button
+                  className="fm-action-btn"
+                  onClick={() => scan.mutate(true)}
+                  disabled={scan.isPending}
+                >
+                  Ver todos los vídeos de la carpeta y elegir a mano
+                </button>
               )}
 
               {selectedMatches.length > 0 && (

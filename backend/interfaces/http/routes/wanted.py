@@ -652,6 +652,7 @@ async def _scan_for_movies_inner(req: ActionRequest) -> dict:
     series_id = ids.get("series_id")
 
     custom_title = ids.get("custom_title", "").strip()
+    list_all = bool(ids.get("list_all")) and bool(movie_id or series_id)
 
     if not folder_path:
         return {"ok": False, "detail": "Se requiere remote_path (carpeta a escanear)"}
@@ -675,7 +676,7 @@ async def _scan_for_movies_inner(req: ActionRequest) -> dict:
                 item_title = meta.get("title", "")
                 item_year = meta.get("year")
                 movie_path = host_path(meta.get("path", "")) if meta.get("path") else ""
-                all_titles = [item_title] + [
+                all_titles = [item_title, meta.get("originalTitle", "")] + [
                     (t.get("title") if isinstance(t, dict) else t)
                     for t in meta.get("altTitles", [])
                     if t
@@ -746,7 +747,7 @@ async def _scan_for_movies_inner(req: ActionRequest) -> dict:
 
     # Walk + score off the loop: this is the O(videos x titles) CPU cost.
     matches, scanned_files = await asyncio.to_thread(
-        scan_wanted_files, target, title_map, walk=gateways.scan
+        scan_wanted_files, target, title_map, walk=gateways.scan, include_all=list_all
     )
 
 
@@ -755,5 +756,6 @@ async def _scan_for_movies_inner(req: ActionRequest) -> dict:
         "matches": matches,
         "scanned_files": scanned_files,
         "item_title": item_title,
+        "listed_all": list_all,
         "detail": f"Escaneados {scanned_files} archivos contra \"{item_title}\", {len(matches)} coincidencias",
     }

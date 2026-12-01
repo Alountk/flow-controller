@@ -510,6 +510,8 @@ export interface ScanResult {
   matches: ScanMatch[]
   scanned_files: number
   total_wanted?: number
+  /** True when every video was listed for a manual pick, not only the matches. */
+  listed_all?: boolean
   detail?: string
 }
 

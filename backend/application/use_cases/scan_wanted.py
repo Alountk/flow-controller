@@ -70,7 +70,9 @@ def _match_score(filename: str, title: str) -> float:
     return round(ratio, 3)
 
 
-def scan_wanted_files(target: str, title_map: dict, *, walk: ScanWalk) -> tuple[list[dict], int]:
+def scan_wanted_files(
+    target: str, title_map: dict, *, walk: ScanWalk, include_all: bool = False
+) -> tuple[list[dict], int]:
     """Walk `target` and score every video against every wanted title.
 
     CPU-bound (O(videos x titles) `SequenceMatcher.ratio()`) and pure
@@ -78,6 +80,10 @@ def scan_wanted_files(target: str, title_map: dict, *, walk: ScanWalk) -> tuple[
     hundred titles is millions of ratio() calls. The route keeps the call on
     `asyncio.to_thread` because there is only one loop and it does not preempt
     — inline, every other request waits for the whole walk.
+
+    `include_all` also lists the videos no title matched (score 0, attributed
+    to the first title's item): the operator who knows which file it is picks
+    it by hand when the title in the file name is in a language we never tried.
     """
     scanned_files = 0
     matches = []
@@ -98,7 +104,13 @@ def scan_wanted_files(target: str, title_map: dict, *, walk: ScanWalk) -> tuple[
                     best_score = score
                     best_match = info
 
-            if best_match and best_score >= MATCH_THRESHOLD:
+            if include_all and title_map and not (best_match and best_score >= MATCH_THRESHOLD):
+                best_match = next(iter(title_map.values()))
+                best_score = 0.0
+                matched = True
+            else:
+                matched = bool(best_match and best_score >= MATCH_THRESHOLD)
+            if matched:
                 target_path = best_match.get("movie_path", "")
                 matches.append({
                     "file_path": full_path,
@@ -108,7 +120,7 @@ def scan_wanted_files(target: str, title_map: dict, *, walk: ScanWalk) -> tuple[
                     "movie_year": best_match["movie_year"],
                     "target_path": target_path,
                     "score": best_score,
-                    "matched_title": best_match["title_used"],
+                    "matched_title": best_match["title_used"] if best_score else "",
                 })
 
     matches.sort(key=lambda m: m["score"], reverse=True)
