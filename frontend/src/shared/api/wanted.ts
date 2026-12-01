@@ -132,16 +132,18 @@ export async function scanForMovies(
   movieId?: number,
   seriesId?: number,
   customTitle?: string,
+  listAll?: boolean,
 ): Promise<ScanResult> {
   const body: Record<string, unknown> = {
     source,
     remote_path: folderPath,
   }
-  if (movieId || seriesId || customTitle) {
+  if (movieId || seriesId || customTitle || listAll) {
     body.ids = {
       ...(movieId ? { movie_id: movieId } : {}),
       ...(seriesId ? { series_id: seriesId } : {}),
       ...(customTitle ? { custom_title: customTitle } : {}),
+      ...(listAll ? { list_all: true } : {}),
     }
   }
 

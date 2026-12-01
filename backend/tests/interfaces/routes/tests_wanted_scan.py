@@ -117,7 +117,7 @@ def test_fetch_wanted_movies_exposes_alternate_titles(transport):
 # ── The scan itself ───────────────────────────────────────────────────────────
 
 
-def _scan(tmp_path: Path, filename: str, movie_id: int = 813) -> dict:
+def _scan(tmp_path: Path, filename: str, movie_id: int = 813, **extra_ids) -> dict:
     """Run the real scan over a folder containing one file."""
     folder = tmp_path / "downloads"
     folder.mkdir(exist_ok=True)
@@ -126,7 +126,7 @@ def _scan(tmp_path: Path, filename: str, movie_id: int = 813) -> dict:
     req = ActionRequest(
         source="radarr",
         remote_path=str(folder),
-        ids={"movie_id": movie_id},
+        ids={"movie_id": movie_id, **extra_ids},
     )
 
     routes = {f"{CONFIGURED_RADARR_URL}/api/v3/movie/{movie_id}": (200, MOVIE_PAYLOAD)}
@@ -254,3 +254,20 @@ def test_arr_series_episodes_degrades_to_an_empty_list_with_the_reason(transport
     assert result["episodes"] == []
     assert result["error_kind"] == "auth"
     assert "401" in result["error"]
+
+
+def test_scan_matches_file_named_after_the_original_title(tmp_path):
+    result = _scan(tmp_path, "君の名は。 (2016) 1080p.mkv")
+
+    assert [m["file_name"] for m in result["matches"]] == ["君の名は。 (2016) 1080p.mkv"]
+
+
+def test_list_all_offers_a_video_no_title_matched_to_pick_by_hand(tmp_path):
+    name = "Tu nombre (2016) castellano.mkv"
+
+    assert _scan(tmp_path, name)["matches"] == []
+
+    listed = _scan(tmp_path, name, list_all=True)["matches"]
+    assert [m["file_name"] for m in listed] == [name]
+    assert listed[0]["movie_id"] == 813
+    assert _scan(tmp_path, name, list_all=True)["listed_all"] is True

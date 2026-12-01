@@ -86,3 +86,24 @@ def test_matches_come_back_best_score_first():
 def test_normalize_title_strips_extension_quality_and_year():
     assert normalize_title("Ton Nom (2016) 1080p BluRay.mkv") == "ton nom"
     assert normalize_title("Your.Name.2016.1080p.WEB-DL.mkv") == "your name"
+
+
+def test_include_all_lists_the_unmatched_videos_with_score_zero():
+    walk = _walk(("/x", [], ["Ton Nom (2016) 1080p.mkv", "Completamente Otra Cosa.mkv"]))
+
+    matches, scanned = scan_wanted_files("/x", _title_map("Ton Nom"), walk=walk, include_all=True)
+
+    assert scanned == 2
+    by_name = {m["file_name"]: m for m in matches}
+    assert by_name["Completamente Otra Cosa.mkv"]["score"] == 0.0
+    assert by_name["Completamente Otra Cosa.mkv"]["matched_title"] == ""
+    assert by_name["Completamente Otra Cosa.mkv"]["movie_id"] == 813
+    assert by_name["Ton Nom (2016) 1080p.mkv"]["score"] > 0.5
+
+
+def test_without_include_all_an_unmatched_video_stays_out():
+    walk = _walk(("/x", [], ["Completamente Otra Cosa.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Ton Nom"), walk=walk)
+
+    assert matches == []

@@ -443,6 +443,7 @@ async def arr_movie_metadata(
                 "quality": quality,
                 "path": path,
                 "altTitles": alt_titles,
+                "originalTitle": data.get("originalTitle") or "",
                 # Radarr's OWN answer to "where does this movie live" — no
                 # evaluation needed, which is why it beats deriving the folder
                 # from `movieFolderFormat`.
