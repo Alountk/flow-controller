@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: es-ES
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_filters:
+    - "!frontend/dist/**"
+    - "!**/pnpm-lock.yaml"
+    - "!**/package-lock.json"
+    - "!**/__pycache__/**"
+  path_instructions:
+    - path: "backend/**/*.py"
+      instructions: |
+        Layers are domain <- application <- infrastructure; interfaces (HTTP routes)
+        must not import infrastructure adapters directly. Flag any new import that
+        breaks that direction. Tests live in backend/tests and run with pytest.
+    - path: "frontend/src/**/*.{ts,tsx}"
+      instructions: |
+        Any component using `.modal*` classes must import `shared/ui/modal.css`.
+        CI type-checks with `tsc -b`, which is stricter than `tsc --noEmit`.
+    - path: "**/*"
+      instructions: |
+        Comments carry only the non-obvious why, in up to two lines; the code
+        carries the what. Flag longer explanatory comments.
+
+chat:
+  auto_reply: true
