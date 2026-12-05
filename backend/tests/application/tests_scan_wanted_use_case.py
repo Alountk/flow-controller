@@ -107,3 +107,43 @@ def test_without_include_all_an_unmatched_video_stays_out():
     matches, _ = scan_wanted_files("/x", _title_map("Ton Nom"), walk=walk)
 
     assert matches == []
+
+
+def test_every_title_word_in_the_file_matches_whatever_the_order_or_extras():
+    walk = _walk(("/x", [], ["Knight.Last.Transformers.The.2017.1080p.DUAL.x264-GRP.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Transformers The Last Knight"), walk=walk)
+
+    assert [m["file_name"] for m in matches] == ["Knight.Last.Transformers.The.2017.1080p.DUAL.x264-GRP.mkv"]
+
+
+def test_a_single_shared_word_is_not_a_match():
+    walk = _walk(("/x", [], ["Knight.Rider.2008.1080p.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Transformers The Last Knight"), walk=walk)
+
+    assert matches == []
+
+
+def test_a_title_that_looks_like_a_tag_still_matches_its_file():
+    walk = _walk(("/x", [], ["Dual (2022).mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Dual"), walk=walk)
+
+    assert [m["file_name"] for m in matches] == ["Dual (2022).mkv"]
+
+
+def test_a_one_letter_word_of_the_title_must_be_in_the_file_too():
+    walk = _walk(("/x", [], ["Files.The.Collection.Extended.Cut.Long.Name.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("The X Files"), walk=walk)
+
+    assert matches == []
+
+
+def test_punctuation_in_the_title_does_not_hide_its_words():
+    walk = _walk(("/x", [], ["Home.Way.No.Spider-Man.Extended.Edition.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Spider-Man: No Way Home"), walk=walk)
+
+    assert [m["file_name"] for m in matches] == ["Home.Way.No.Spider-Man.Extended.Edition.mkv"]

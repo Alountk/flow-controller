@@ -38,6 +38,8 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
   const rootsQuery = useRoots(true)
   const [customTitle, setCustomTitle] = useState('')
   const [scanResult, setScanResult] = useState<ScanResult | null>(null)
+  // The folder whose every video is listed: another folder is not listed yet.
+  const [listedPath, setListedPath] = useState<string | null>(null)
   const [resultFilter, setResultFilter] = useState('')
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -83,6 +85,7 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
     ),
     onSuccess: (result) => {
       setScanResult(result)
+      setListedPath(result.listed_all ? currentPath : null)
       setSelectedFiles(new Set())
       setResultFilter('')
     },
@@ -248,6 +251,14 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
             </div>
 
             <button
+              className="fm-action-btn"
+              onClick={() => scan.mutate(true)}
+              disabled={!currentPath || scan.isPending || listedPath === currentPath}
+            >
+              Ver todos los vídeos de la carpeta y elegir a mano
+            </button>
+
+            <button
               className="action-btn search-all"
               onClick={() => scan.mutate(false)}
               disabled={!currentPath || scan.isPending}
@@ -307,7 +318,9 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
                         <div className="scan-match-file"><Icon name="description" size={16} /> {m.file_name}</div>
                         <div className="scan-match-path" title={m.file_path}>{m.file_path}</div>
                         <div className="scan-match-score">
-                          Similitud: {Math.round(m.score * 100)}% · Título: "{m.matched_title}"
+                          {m.matched_title
+                            ? <>Similitud: {Math.round(m.score * 100)}% · Título: "{m.matched_title}"</>
+                            : 'Sin coincidencia por título'}
                         </div>
                       </div>
                     </div>
@@ -319,15 +332,6 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
                 <div className="wanted-empty">No se encontraron archivos para "{item.title}"</div>
               )}
 
-              {!scanResult.listed_all && (
-                <button
-                  className="fm-action-btn"
-                  onClick={() => scan.mutate(true)}
-                  disabled={scan.isPending}
-                >
-                  Ver todos los vídeos de la carpeta y elegir a mano
-                </button>
-              )}
 
               {selectedMatches.length > 0 && (
                 <div className="scan-actions">

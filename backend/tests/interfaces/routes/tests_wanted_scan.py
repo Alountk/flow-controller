@@ -263,7 +263,7 @@ def test_scan_matches_file_named_after_the_original_title(tmp_path):
 
 
 def test_list_all_offers_a_video_no_title_matched_to_pick_by_hand(tmp_path):
-    name = "Tu nombre (2016) castellano.mkv"
+    name = "Pelicula Sin Relacion Alguna (2016) castellano.mkv"
 
     assert _scan(tmp_path, name)["matches"] == []
 

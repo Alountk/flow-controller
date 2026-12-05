@@ -57,12 +57,14 @@ describe('ScanModal — pick a file by hand', () => {
 
     await screen.findByRole('option', { name: 'storage' })
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '/mnt/storage' } })
-    fireEvent.click(await screen.findByRole('button', { name: /Buscar/ }))
+    // Always available: no need to run a title search first.
     fireEvent.click(await screen.findByRole('button', { name: /Ver todos los vídeos/ }))
 
     expect((await screen.findAllByText(/Tu nombre castellano\.mkv/)).length).toBeGreaterThan(0)
     const scans = fn.mock.calls.filter((c) => String(c[0]).includes('/api/wanted/scan'))
-    expect(JSON.parse(String(scans[1][1]?.body)).ids).toMatchObject({ movie_id: 7, list_all: true })
-    expect(screen.queryByRole('button', { name: /Ver todos los vídeos/ })).toBeNull()
+    expect(scans).toHaveLength(1)
+    expect(JSON.parse(String(scans[0][1]?.body)).ids).toMatchObject({ movie_id: 7, list_all: true })
+    expect(screen.getByRole('button', { name: /Ver todos los vídeos/ })).toBeDisabled()
+    expect(screen.getByText('Sin coincidencia por título')).toBeInTheDocument()
   })
 })
