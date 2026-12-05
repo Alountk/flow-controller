@@ -123,3 +123,27 @@ def test_a_single_shared_word_is_not_a_match():
     matches, _ = scan_wanted_files("/x", _title_map("Transformers The Last Knight"), walk=walk)
 
     assert matches == []
+
+
+def test_a_title_that_looks_like_a_tag_still_matches_its_file():
+    walk = _walk(("/x", [], ["Dual (2022).mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Dual"), walk=walk)
+
+    assert [m["file_name"] for m in matches] == ["Dual (2022).mkv"]
+
+
+def test_a_one_letter_word_of_the_title_must_be_in_the_file_too():
+    walk = _walk(("/x", [], ["Files.The.Collection.Extended.Cut.Long.Name.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("The X Files"), walk=walk)
+
+    assert matches == []
+
+
+def test_punctuation_in_the_title_does_not_hide_its_words():
+    walk = _walk(("/x", [], ["Home.Way.No.Spider-Man.Extended.Edition.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Spider-Man: No Way Home"), walk=walk)
+
+    assert [m["file_name"] for m in matches] == ["Home.Way.No.Spider-Man.Extended.Edition.mkv"]

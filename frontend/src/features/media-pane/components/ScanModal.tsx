@@ -38,6 +38,8 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
   const rootsQuery = useRoots(true)
   const [customTitle, setCustomTitle] = useState('')
   const [scanResult, setScanResult] = useState<ScanResult | null>(null)
+  // The folder whose every video is listed: another folder is not listed yet.
+  const [listedPath, setListedPath] = useState<string | null>(null)
   const [resultFilter, setResultFilter] = useState('')
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -83,6 +85,7 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
     ),
     onSuccess: (result) => {
       setScanResult(result)
+      setListedPath(result.listed_all ? currentPath : null)
       setSelectedFiles(new Set())
       setResultFilter('')
     },
@@ -250,7 +253,7 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
             <button
               className="fm-action-btn"
               onClick={() => scan.mutate(true)}
-              disabled={!currentPath || scan.isPending || !!scanResult?.listed_all}
+              disabled={!currentPath || scan.isPending || listedPath === currentPath}
             >
               Ver todos los vídeos de la carpeta y elegir a mano
             </button>
