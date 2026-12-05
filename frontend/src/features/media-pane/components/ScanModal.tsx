@@ -276,29 +276,25 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
 
           {scanResult && (
             <div className="scan-results">
-              <div className="scan-summary">
-                {scanResult.detail}
+              <div className="scan-toolbar">
+                <input
+                  type="search"
+                  className="scan-custom-input"
+                  aria-label="Filtrar resultados"
+                  placeholder="Filtrar por palabras del nombre (ej. kill bill 2)"
+                  value={resultFilter}
+                  onChange={(e) => setResultFilter(e.target.value)}
+                />
+                <span className="scan-result-count">
+                  {visibleCount} de {allMatches.length}
+                </span>
                 {visibleCount > 0 && !item.replacePath && (
                   <button className="fm-action-btn" onClick={toggleAll}>
                     {allVisibleSelected ? 'Deseleccionar todo' : 'Seleccionar todo'}
                   </button>
                 )}
               </div>
-
-              {allMatches.length > 0 && (
-                <div className="scan-result-filter">
-                  <input
-                    type="text"
-                    className="scan-custom-input"
-                    placeholder="Filtrar resultados por nombre o título..."
-                    value={resultFilter}
-                    onChange={(e) => setResultFilter(e.target.value)}
-                  />
-                  <span className="scan-result-count">
-                    {visibleCount} de {allMatches.length}
-                  </span>
-                </div>
-              )}
+              <p className="scan-summary-note">{scanResult.detail}</p>
 
               {visibleCount > 0 ? (
                 <div className="scan-match-list">
@@ -319,8 +315,8 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
                         <div className="scan-match-path" title={m.file_path}>{m.file_path}</div>
                         <div className="scan-match-score">
                           {m.matched_title
-                            ? <>Similitud: {Math.round(m.score * 100)}% · Título: "{m.matched_title}"</>
-                            : 'Sin coincidencia por título'}
+                            ? <span className="scan-chip scan-chip--match">{Math.round(m.score * 100)}% · {m.matched_title}</span>
+                            : <span className="scan-chip">Sin coincidencia por título</span>}
                         </div>
                       </div>
                     </div>
@@ -329,7 +325,9 @@ export function ScanModal({ item, onClose }: { item: ScanItem; onClose: () => vo
               ) : allMatches.length > 0 ? (
                 <div className="wanted-empty">Ningún resultado coincide con el filtro</div>
               ) : (
-                <div className="wanted-empty">No se encontraron archivos para "{item.title}"</div>
+                <div className="wanted-empty">
+                  No hay coincidencias para "{item.title}". Usa «Ver todos los vídeos de la carpeta» y elige a mano.
+                </div>
               )}
 
 
