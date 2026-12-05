@@ -46,9 +46,10 @@ describe('filterScanMatches', () => {
     expect(filterScanMatches(all, 'seu nome')).toEqual([seuNome])
   })
 
-  it('matches the item title shared by every result', () => {
-    // All three results belong to the same movie, so its title matches them all.
-    expect(filterScanMatches(all, 'Your Name')).toHaveLength(3)
+  it('does not match on the item title every result shares', () => {
+    // The same title on every row cannot tell them apart: "kill bill vol 2"
+    // would keep the Vol. 1 file too. Only the row matched through it stays.
+    expect(filterScanMatches(all, 'Your Name')).toEqual([primary])
   })
 
   it('matches the parent folder of the path', () => {

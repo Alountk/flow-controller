@@ -1,9 +1,14 @@
 import type { ScanMatch } from '../types.ts'
-import { textIncludes } from './text.ts'
+import { normalizeForFilter } from './text.ts'
 
-/** Fields a filter query is matched against. */
-function searchableFields(match: ScanMatch): string[] {
-  return [match.file_name, match.file_path, match.matched_title, match.movie_title]
+/**
+ * Fields a filter query is matched against. The movie's own title is the same
+ * on every row of a one-movie scan, so it only tells rows apart when the scan
+ * mixed several movies.
+ */
+function searchableFields(match: ScanMatch, mixed: boolean): string[] {
+  const own = [match.file_name, match.file_path, match.matched_title]
+  return mixed ? [...own, match.movie_title] : own
 }
 
 /**
@@ -13,11 +18,19 @@ function searchableFields(match: ScanMatch): string[] {
  * so filtering here cannot hide matches the user has not loaded yet.
  */
 export function filterScanMatches(matches: ScanMatch[], query: string): ScanMatch[] {
-  if (!query.trim()) return matches
+  const words = fold(query).split(' ').filter(Boolean)
+  if (words.length === 0) return matches
 
-  return matches.filter((match) =>
-    searchableFields(match).some((field) => textIncludes(field, query))
-  )
+  const mixed = new Set(matches.map((m) => m.movie_id)).size > 1
+  return matches.filter((match) => {
+    const tokens = fold(searchableFields(match, mixed).join(' ')).split(' ')
+    return words.every((word) => tokens.some((t) => (word.length < 3 ? t === word : t.startsWith(word))))
+  })
+}
+
+/** Release names use dots, dashes and underscores where people type spaces. */
+function fold(value: string): string {
+  return normalizeForFilter(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 /** Selection key for scan matches: the file path. */
