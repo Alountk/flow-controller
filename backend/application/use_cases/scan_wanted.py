@@ -38,7 +38,7 @@ def normalize_title(name: str) -> str:
     # Reemplazar puntos y guiones bajos por espacios
     name = re.sub(r'[._]', ' ', name)
     # Quitar calidad: 1080p, 720p, 2160p, BluRay, WEB-DL, etc.
-    name = re.sub(r'\b(2160p|1080p|720p|480p|4k|bluray|web-?dl|webrip|hdtv|dvdrip|h264|h265|x264|x265|hevc|aac|dts|ac3|remux)\b', '', name, flags=re.IGNORECASE)
+    name = re.sub(r'\b(2160p|1080p|720p|480p|4k|bluray|web-?dl|webrip|hdtv|dvdrip|bdrip|brrip|h264|h265|x264|x265|hevc|aac|dts|ac3|eac3|atmos|truehd|remux|hdr10?|sdr|10bit|proper|repack|dual|multi|castellano|spanish|latino|esp|eng)\b', '', name, flags=re.IGNORECASE)
     # Quitar year entre paréntesis o solo
     name = re.sub(r'[\(\[]?\d{4}[\)\]]?', '', name)
     # Quitar grupos de release
@@ -67,6 +67,12 @@ def _match_score(filename: str, title: str) -> float:
     # Bonus si el nombre del archivo está contenido en el título
     if norm_file in norm_title:
         ratio = max(ratio, 0.80)
+    # Every word of the title is in the file, whatever the order or the extra
+    # words around it (a subtitle, a language tag): a wrong word order or an
+    # added edition name must not hide the movie.
+    title_words = {w for w in norm_title.split() if len(w) > 1 or w.isdigit()}
+    if len(title_words) >= 2 and title_words <= set(norm_file.split()):
+        ratio = max(ratio, 0.75)
     return round(ratio, 3)
 
 

@@ -107,3 +107,19 @@ def test_without_include_all_an_unmatched_video_stays_out():
     matches, _ = scan_wanted_files("/x", _title_map("Ton Nom"), walk=walk)
 
     assert matches == []
+
+
+def test_every_title_word_in_the_file_matches_whatever_the_order_or_extras():
+    walk = _walk(("/x", [], ["Knight.Last.Transformers.The.2017.1080p.DUAL.x264-GRP.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Transformers The Last Knight"), walk=walk)
+
+    assert [m["file_name"] for m in matches] == ["Knight.Last.Transformers.The.2017.1080p.DUAL.x264-GRP.mkv"]
+
+
+def test_a_single_shared_word_is_not_a_match():
+    walk = _walk(("/x", [], ["Knight.Rider.2008.1080p.mkv"]))
+
+    matches, _ = scan_wanted_files("/x", _title_map("Transformers The Last Knight"), walk=walk)
+
+    assert matches == []
