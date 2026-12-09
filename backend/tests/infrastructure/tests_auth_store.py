@@ -160,3 +160,52 @@ class TestChangePassword:
 
     def test_nothing_to_change_before_a_user_exists(self, store):
         assert store.change_password("anything long", "brand new pass") is False
+
+
+class TestEnvPasswordReset:
+    def _owner(self, tmp_path, clock, **kw):
+        first = AuthStore(tmp_path / "auth.db", clock=clock)
+        first.create_user("raul", "old password 1")
+        return first
+
+    def test_the_variable_replaces_the_password_and_revokes_sessions(self, tmp_path, clock):
+        old = self._owner(tmp_path, clock)
+        token = old.create_session()
+
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert store.verify_login("raul", "brand new pass") is True
+        assert store.verify_login("raul", "old password 1") is False
+        assert store.session_valid(token) is False
+
+    def test_a_variable_left_in_place_does_not_override_a_later_change(self, tmp_path, clock):
+        self._owner(tmp_path, clock)
+        AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass").verify_login("raul", "x")
+        chosen = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+        assert chosen.change_password("brand new pass", "owner chose this") is True
+
+        restarted = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert restarted.verify_login("raul", "owner chose this") is True
+        assert restarted.verify_login("raul", "brand new pass") is False
+
+    def test_a_different_value_resets_again(self, tmp_path, clock):
+        self._owner(tmp_path, clock)
+        AuthStore(tmp_path / "auth.db", clock=clock, reset_password="first reset 1").has_user()
+        again = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="second reset 2")
+
+        assert again.verify_login("raul", "second reset 2") is True
+
+    def test_a_short_value_is_ignored(self, tmp_path, clock):
+        self._owner(tmp_path, clock)
+
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="short")
+
+        assert store.verify_login("raul", "old password 1") is True
+
+    def test_it_never_creates_the_account(self, tmp_path, clock):
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert store.has_user() is False
+        assert store.create_user("raul", "chosen pass 1") is True
+        assert store.verify_login("raul", "chosen pass 1") is True
