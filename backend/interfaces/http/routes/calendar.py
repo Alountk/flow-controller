@@ -256,9 +256,91 @@ def _release_row(row: dict) -> dict:
     return mapped
 
 
+_SPANISH_LANGUAGES = frozenset({"es", "es-es", "spa", "spanish", "español", "castellano"})
+_MAX_EXTRA_QUERIES = 2
+
+
+def _language_name(lang) -> str:
+    if isinstance(lang, dict):
+        lang = lang.get("name") or ""
+    return lang.strip().casefold() if isinstance(lang, str) else ""
+
+
+def _pick_spanish_titles(entries, primary_query: str) -> list[str]:
+    """Extract up to 2 Spanish alternate titles from Radarr/Sonarr entries."""
+    if not entries:
+        return []
+    seen = {primary_query.strip().casefold()}
+    has_any_language = any(
+        isinstance(e, dict) and _language_name(e.get("language")) for e in entries
+    )
+    picked: list[str] = []
+    for entry in entries:
+        if isinstance(entry, dict):
+            title = (entry.get("title") or "").strip()
+            lang = _language_name(entry.get("language"))
+        elif isinstance(entry, str):
+            title, lang = entry.strip(), ""
+        else:
+            continue
+        if not title:
+            continue
+        key = title.casefold()
+        if key in seen:
+            continue
+        if has_any_language and lang not in _SPANISH_LANGUAGES:
+            continue
+        seen.add(key)
+        picked.append(title)
+        if len(picked) >= _MAX_EXTRA_QUERIES:
+            break
+    return picked
+
+
+async def _resolve_extra_queries(
+    service: dict | None,
+    req_type: str | None,
+    req_id: int | None,
+    primary_query: str,
+) -> list[str]:
+    """Best-effort Spanish (and series) titles from Radarr/Sonarr metadata."""
+    if not service or not req_id or req_type not in ("movie", "episode"):
+        return []
+
+    async def _fetch() -> list[str]:
+        async with http_session() as session:
+            if req_type == "movie":
+                meta = await gateways.arr_movie_metadata(session, service, req_id)
+                return _pick_spanish_titles(
+                    (meta or {}).get("alternateTitles") or [], primary_query
+                )
+            ep_meta = await gateways.arr_episode_metadata(session, service, req_id)
+            series_id = (ep_meta or {}).get("series_id") or req_id
+            series_meta = await gateways.arr_series_metadata(session, service, series_id)
+            extra = _pick_spanish_titles(
+                (series_meta or {}).get("alternateTitles") or [], primary_query
+            )
+            series_title = ((series_meta or {}).get("title") or "").strip()
+            if (
+                series_title
+                and series_title.casefold() != primary_query.strip().casefold()
+                and series_title.casefold() not in {q.casefold() for q in extra}
+            ):
+                extra = [series_title, *extra][:_MAX_EXTRA_QUERIES]
+            return extra
+
+    try:
+        return await asyncio.wait_for(_fetch(), timeout=1.0)
+    except Exception:  # noqa: BLE001 — metadata lookup must never block release search
+        return []
+
+
 async def _direct_release_fetch(
     query: str,
     *,
+    service: dict | None = None,
+    req_type: str | None = None,
+    req_id: int | None = None,
     sources: list[str] | None = None,
     indexer_ids: list[int] | None = None,
 ) -> dict:
@@ -271,9 +353,19 @@ async def _direct_release_fetch(
     and appends the skipped sources and why — the same honesty `skipped` gives
     the free search.
     """
-    answer = await search_sources(
-        query, sources=sources, indexer_ids=indexer_ids, raw_counts=True
-    )
+    extra_queries = await _resolve_extra_queries(service, req_type, req_id, query)
+    if extra_queries:
+        answer = await search_sources(
+            query,
+            sources=sources,
+            indexer_ids=indexer_ids,
+            raw_counts=True,
+            extra_queries=extra_queries,
+        )
+    else:
+        answer = await search_sources(
+            query, sources=sources, indexer_ids=indexer_ids, raw_counts=True
+        )
     if not answer.get("ok"):
         return {
             "ok": False,
@@ -346,6 +438,9 @@ async def calendar_releases(req: CalendarReleasesRequest, _key: str = Depends(ve
         query=query,
         fetcher=partial(
             _direct_release_fetch,
+            service=service,
+            req_type=req.type,
+            req_id=req.id,
             sources=req.sources,
             indexer_ids=req.indexer_ids,
         ),
