@@ -88,6 +88,11 @@ def test_arr_movie_metadata_returns_alternate_titles(transport):
 
     assert meta["title"] == "Your Name."
     assert meta["altTitles"] == ["Ton Nom", "你的名字", "Seu Nome"]
+    assert meta["alternateTitles"] == [
+        {"title": "Ton Nom", "language": None},
+        {"title": "你的名字", "language": None},
+        {"title": "Seu Nome", "language": None},
+    ]
 
 
 def test_arr_movie_metadata_tolerates_missing_alternate_titles(transport):

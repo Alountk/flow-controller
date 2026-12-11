@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 import aiohttp
+import pytest
 
 # Configurar env vars antes de importar app
 os.environ.setdefault("FOLDER_DOWNLOAD_AMULE", "/mnt/storage-6tb/shared-downloads/amule")
@@ -744,6 +745,15 @@ class TestCalendarReleases:
     this path entirely (S1).
     """
 
+    @pytest.fixture(autouse=True)
+    def _no_arr_metadata_lookup(self):
+        with patch(
+            "interfaces.http.routes.calendar._resolve_extra_queries",
+            new_callable=AsyncMock,
+            return_value=[],
+        ):
+            yield
+
     @staticmethod
     def _await_release(task_id: str, timeout: float = 2.0) -> dict:
         """Poll the release registry until the worker settles. The app's loop
@@ -1193,6 +1203,96 @@ class TestCalendarReleases:
                 "1 releases — amule: 1 resultado sin coincidencias con la búsqueda — "
                 "fuentes omitidas: prowlarr: no está configurado"
             )
+        finally:
+            release_tasks._tasks.pop(data["task_id"], None)
+
+
+class TestCalendarReleasesSpanishTitles:
+    """Resolución de títulos en castellano para la búsqueda doble."""
+
+    def test_pick_spanish_titles_prefers_explicit_spanish_and_dedups(self):
+        from interfaces.http.routes.calendar import _pick_spanish_titles
+
+        entries = [
+            {"title": "Le Parrain", "language": {"id": 2, "name": "French"}},
+            {"title": "El Padrino", "language": {"id": 4, "name": "Spanish"}},
+            {"title": "The Godfather", "language": "en"},
+            {"title": "El padrino", "language": "es"},
+            {"title": "El Padrino (Castellano)", "language": "es-ES"},
+        ]
+        assert _pick_spanish_titles(entries, "The Godfather") == [
+            "El Padrino",
+            "El Padrino (Castellano)",
+        ]
+
+    def test_pick_spanish_titles_falls_back_when_no_language_tags(self):
+        from interfaces.http.routes.calendar import _pick_spanish_titles
+
+        entries = [
+            {"title": "Juego de tronos"},
+            {"title": "Game of Thrones"},
+            {"title": "Trono de hierro"},
+        ]
+        assert _pick_spanish_titles(entries, "Game of Thrones") == [
+            "Juego de tronos",
+            "Trono de hierro",
+        ]
+
+    @patch("interfaces.http.routes.calendar.search_sources", new_callable=AsyncMock)
+    @patch("interfaces.http.routes.calendar.gateways.arr_movie_metadata", new_callable=AsyncMock)
+    def test_movie_release_search_passes_spanish_extra_queries(self, mock_meta, mock_sources):
+        mock_meta.return_value = {
+            "title": "The Godfather",
+            "alternateTitles": [
+                {"title": "Le Parrain", "language": {"name": "French"}},
+                {"title": "El Padrino", "language": {"name": "Spanish"}},
+            ],
+        }
+        mock_sources.return_value = {"ok": True, "results": [], "skipped": []}
+        with patch(
+            "interfaces.http.routes.calendar.find_service",
+            return_value={"key": "radarr", "kind": "arr", "url": "http://radarr.test", "api_key": "k"},
+        ):
+            data = client.post(
+                "/api/calendar/releases",
+                json={"source": "radarr", "type": "movie", "id": 42, "title": "The Godfather"},
+            ).json()
+        task = TestCalendarReleases._await_release(data["task_id"])
+        try:
+            assert task["status"] == "done"
+            assert mock_sources.await_args.args == ("The Godfather",)
+            assert mock_sources.await_args.kwargs["extra_queries"] == ["El Padrino"]
+        finally:
+            release_tasks._tasks.pop(data["task_id"], None)
+
+    @patch("interfaces.http.routes.calendar.search_sources", new_callable=AsyncMock)
+    @patch("interfaces.http.routes.calendar.gateways.arr_series_metadata", new_callable=AsyncMock)
+    @patch("interfaces.http.routes.calendar.gateways.arr_episode_metadata", new_callable=AsyncMock)
+    def test_episode_release_search_passes_series_and_spanish_titles(
+        self, mock_ep_meta, mock_series_meta, mock_sources
+    ):
+        mock_ep_meta.return_value = {"series_id": 77, "title": "Winter Is Coming"}
+        mock_series_meta.return_value = {
+            "title": "Game of Thrones",
+            "alternateTitles": [{"title": "Juego de tronos"}],
+        }
+        mock_sources.return_value = {"ok": True, "results": [], "skipped": []}
+        with patch(
+            "interfaces.http.routes.calendar.find_service",
+            return_value={"key": "sonarr", "kind": "arr", "url": "http://sonarr.test", "api_key": "k"},
+        ):
+            data = client.post(
+                "/api/calendar/releases",
+                json={"source": "sonarr", "type": "episode", "id": 99, "title": "Winter Is Coming"},
+            ).json()
+        task = TestCalendarReleases._await_release(data["task_id"])
+        try:
+            assert task["status"] == "done"
+            assert mock_sources.await_args.args == ("Winter Is Coming",)
+            assert mock_sources.await_args.kwargs["extra_queries"] == [
+                "Game of Thrones",
+                "Juego de tronos",
+            ]
         finally:
             release_tasks._tasks.pop(data["task_id"], None)
 
