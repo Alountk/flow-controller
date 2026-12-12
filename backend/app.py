@@ -45,7 +45,7 @@ gateways.bind(
     opensubtitles=opensubtitles_client,
     prowlarr=prowlarr_client,
     amule=amule_service,
-    login_store=auth_store.AuthStore(os.path.join(settings_store.CONFIG_DIR, "auth.db")),
+    login_store=auth_store.AuthStore(os.path.join(settings_store.CONFIG_DIR, "auth.db"), reset_password=os.environ.get("FC_RESET_PASSWORD")),
 )
 
 from interfaces.http.routes import auth as auth_routes, indexers as indexers_routes, settings as settings_routes, status as status_routes
