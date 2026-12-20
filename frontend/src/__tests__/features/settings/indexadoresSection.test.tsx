@@ -280,17 +280,19 @@ describe('indexers section — the registry', () => {
       'GET /api/indexers': () => ({ indexers: LIST }),
       'DELETE /api/indexers/1': () => ({ ok: true }),
     })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderSection()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Eliminar NoNaMe' }))
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('NoNaMe'))
+    const dialog = screen.getByRole('dialog', { name: 'Eliminar indexador' })
+    expect(dialog).toHaveTextContent('NoNaMe')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('dialog', { name: 'Eliminar indexador' })).toBeNull()
     expect(
       fn.mock.calls.find(([input, init]) => String(input) === '/api/indexers/1' && init?.method === 'DELETE'),
     ).toBeUndefined()
 
-    confirmSpy.mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar NoNaMe' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
     await waitFor(() => {
       expect(
         fn.mock.calls.find(
@@ -298,7 +300,6 @@ describe('indexers section — the registry', () => {
         ),
       ).toBeTruthy()
     })
-    confirmSpy.mockRestore()
   })
 })
 

@@ -42,6 +42,7 @@
  */
 
 import { Icon } from '../../shared/ui/Icon.tsx'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog.tsx'
 import type { IconName } from '../../shared/ui/iconPaths.ts'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -204,6 +205,7 @@ export function IndexadoresSection({
     searched: IndexerSearchSource[]
   } | null>(null)
   const [downloading, setDownloading] = useState<Set<string>>(new Set())
+  const [pendingDelete, setPendingDelete] = useState<IndexerRow | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
 
   // B-12: the query hands React Query's abort signal to `apiFetch`.
@@ -275,10 +277,14 @@ export function IndexadoresSection({
     setTestResults((prev) => ({ ...prev, [row.id]: result }))
   }
 
-  async function remove(row: IndexerRow) {
-    // The repo's confirm pattern (`FileManager`): a deletion silently shrinks
-    // every future search, so it must be asked about, not clicked through.
-    if (!confirm(`¿Eliminar el indexador «${row.name}»?`)) return
+  function remove(row: IndexerRow) {
+    setPendingDelete(row)
+  }
+
+  async function confirmRemove() {
+    if (!pendingDelete) return
+    const row = pendingDelete
+    setPendingDelete(null)
     const result = await deleteIndexer(row.id)
     if (result.ok) {
       setNotice({ text: 'Indexador eliminado.', tone: 'ok' })
@@ -970,6 +976,16 @@ export function IndexadoresSection({
           </p>
         </div>
       </div>
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Eliminar indexador"
+          description={`¿Eliminar el indexador «${pendingDelete.name}»?`}
+          confirmLabel="Eliminar"
+          destructive
+          onConfirm={() => { void confirmRemove() }}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
     </div>
   )
 }
