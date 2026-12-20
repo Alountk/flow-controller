@@ -17,12 +17,25 @@ import {
   cancelTask,
   pauseTask,
   resumeTask,
-  type MuxTask,
 } from '../shared/api/mixer.ts'
 import { formatBytes } from '../shared/utils/text.ts'
 import { relativeTime } from '../shared/utils/time.ts'
 import { AutoCopyPanel } from '../features/auto-copy/AutoCopyPanel.tsx'
 import { TraceActions, type TaskProgress } from '../features/trace-actions/TraceActions.tsx'
+import {
+  ORIGIN_LABELS,
+  buildRows,
+  cardPath,
+  hoistHighlight,
+  matchesFilters,
+  qualityOf,
+  type Bucket,
+  type CopyRowData,
+  type MixRowData,
+  type Origin,
+  type StageFilter,
+  type TraceRowData,
+} from '../features/seguimiento/model.ts'
 import { rowProgress } from './rowProgress.ts'
 import { TraceStepper, type CopyPhase } from './TraceStepper.tsx'
 import './Seguimiento.css'
@@ -58,164 +71,6 @@ interface Props {
   onActionDone: () => void
 }
 
-/** The three filter tabs of decision L3 — a row lives in exactly one. */
-type Bucket = 'active' | 'done' | 'error'
-
-/**
- * Trace buckets follow the F-09 columns' semantics (the board's `COLUMNS`
- * map, retired with it): the flow still moving — `downloading` → `downloaded`
- * → `importing` — is Activa; a flow that STOPPED needing the operator —
- * `import_blocked` and `failed`, the old «Bloqueado» column ("the flow
- * stopped here") — is an Error row; `sent` (the old «Resuelto» column) is
- * Completada. The stage pill on each row keeps telling a block from a
- * failure apart inside «Errores».
- */
-function traceBucket(stage: TraceStage): Bucket {
-  if (stage === 'sent') return 'done'
-  if (stage === 'import_blocked' || stage === 'failed') return 'error'
-  return 'active'
-}
-
-/**
- * Copy buckets are the operation's own `status` (the copy, not its import
- * follow-up): pending/running → Activas, done → Completadas,
- * failed/cancelled → Errores. A status the map does not know is unsettled —
- * it stays in Activas where the operator can still see and override it.
- */
-function copyBucket(status: string): Bucket {
-  if (status === 'done') return 'done'
-  if (status === 'failed' || status === 'cancelled') return 'error'
-  return 'active'
-}
-
-/** Mix buckets: running/queued/paused → Activas, done → Completadas,
- *  error/cancelled → Errores — same "unsettled stays visible" rule. */
-function mixBucket(status: string): Bucket {
-  if (status === 'done') return 'done'
-  if (status === 'error' || status === 'cancelled') return 'error'
-  return 'active'
-}
-
-interface TraceRowData {
-  kind: 'trace'
-  rowKey: string
-  bucket: Bucket
-  trace: Trace
-}
-
-interface CopyRowData {
-  kind: 'copy'
-  rowKey: string
-  bucket: Bucket
-  op: QueueOp
-  /** From `/api/queue`'s `completed` — settled rows can't be cancelled. */
-  archived: boolean
-}
-
-interface MixRowData {
-  kind: 'mix'
-  rowKey: string
-  bucket: Bucket
-  task: MuxTask
-}
-
-type RowData = TraceRowData | CopyRowData | MixRowData
-
-/**
- * The one list S2 is about — and T3's seam: hoisting a just-submitted mix to
- * the top of «Activas» (with its accent border) is a reorder of the rows THIS
- * function returns — `hoistHighlight` below, keyed by the stable `rowKey`s —
- * never a second list beside it. Order is source-stable and never re-sorted
- * here: traces in payload order, copy operations as the queue sends them
- * (active first, then the last ten settled, newest first), mix tasks in the
- * backend's own order (running first, queued FIFO, terminal last). The
- * highlight adds no order of its own without a target present.
- */
-function buildRows(
-  traces: Trace[],
-  queue: { queue: QueueOp[]; completed: QueueOp[] } | undefined,
-  mixes: MuxTask[],
-): RowData[] {
-  const rows: RowData[] = []
-  for (const t of traces) {
-    rows.push({
-      kind: 'trace',
-      rowKey: `trace:${t.download_id}`,
-      bucket: traceBucket(t.stage),
-      trace: t,
-    })
-  }
-  for (const op of queue?.queue ?? []) {
-    rows.push({
-      kind: 'copy',
-      rowKey: `copy:${op.id}`,
-      bucket: copyBucket(op.status),
-      op,
-      archived: false,
-    })
-  }
-  for (const op of (queue?.completed ?? []).slice(-10).reverse()) {
-    rows.push({
-      kind: 'copy',
-      rowKey: `copy:${op.id}`,
-      bucket: copyBucket(op.status),
-      op,
-      archived: true,
-    })
-  }
-  for (const task of mixes) {
-    rows.push({
-      kind: 'mix',
-      rowKey: `mix:${task.task_id}`,
-      bucket: mixBucket(task.status),
-      task,
-    })
-  }
-  return rows
-}
-
-type Origin = 'all' | 'radarr' | 'sonarr' | 'copy' | 'mix'
-type StageFilter = 'all' | TraceStage
-
-const ORIGIN_LABELS: Record<Origin, string> = {
-  all: 'Todos los orígenes',
-  radarr: 'Radarr',
-  sonarr: 'Sonarr',
-  copy: 'Copias',
-  mix: 'Mixer',
-}
-
-/** The text a row answers the search with — the same one it shows as its title. */
-function rowTitle(row: RowData): string {
-  if (row.kind === 'trace') return row.trace.title
-  if (row.kind === 'copy') return row.op.name
-  return row.task.detail || row.task.task_id
-}
-
-function matchesFilters(row: RowData, query: string, origin: Origin, stage: StageFilter): boolean {
-  if (origin !== 'all') {
-    const own = row.kind === 'trace' ? row.trace.source : row.kind
-    if (own !== origin) return false
-  }
-  // A stage only means something for a download: choosing one hides the rest.
-  if (stage !== 'all' && (row.kind !== 'trace' || row.trace.stage !== stage)) return false
-  const q = query.trim().toLowerCase()
-  return q === '' || rowTitle(row).toLowerCase().includes(q)
-}
-
-/**
- * T3/S1's hoist (the seam above): while a highlight target is present, that
- * row moves to the TOP of the visible list — a reorder of `buildRows`' output,
- * keyed by the stable rowKeys. No target (or a target this filter hides)
- * returns the rows untouched: the DEFAULT order the T2 contract pins.
- */
-function hoistHighlight(rows: RowData[], rowKey: string | null): RowData[] {
-  if (rowKey === null) return rows
-  const index = rows.findIndex((row) => row.rowKey === rowKey)
-  if (index <= 0) return rows
-  return [rows[index], ...rows.slice(0, index), ...rows.slice(index + 1)]
-}
-
 /**
  * S1/L4's «borde de acento» for the just-submitted mix row. Inline on
  * purpose: the marker is a one-visit highlight driven by a one-shot URL param
@@ -223,24 +78,6 @@ function hoistHighlight(rows: RowData[], rowKey: string | null): RowData[] {
  * it. `sg-row-highlight` stays as the styling hook a theme can target.
  */
 const HIGHLIGHT_STYLE: CSSProperties = { borderLeft: '3px solid var(--accent)' }
-
-/** The path the row shows for where the file is (or ended up). */
-function cardPath(trace: Trace): string {
-  if (trace.stage === 'sent') {
-    return trace.destination ?? trace.queue?.output_path ?? trace.torrent?.current_path ?? ''
-  }
-  if (trace.stage === 'import_blocked' || trace.stage === 'failed') {
-    return trace.queue?.output_path ?? trace.torrent?.content_path ?? trace.torrent?.current_path ?? ''
-  }
-  return trace.destination ?? trace.torrent?.save_path ?? ''
-}
-
-/** "1080p WEB-DL" out of a release name; empty when it carries neither. */
-function qualityOf(title: string): string {
-  const res = /\b(2160p|1080p|720p|480p)\b/i.exec(title)?.[1]
-  const src = /\b(WEB-?DL|WEBRip|Blu-?Ray|BDRip|HDTV|Remux)\b/i.exec(title)?.[1]
-  return [res, src].filter(Boolean).join(' ')
-}
 
 function TraceRow({
   row,
