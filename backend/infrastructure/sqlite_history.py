@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from domain.library_class import RESOLUTIONS, copy_matches, overlaps
-from infrastructure import history_indexers
+from infrastructure import history_indexers, history_own_grabs
 
 log = logging.getLogger("flow-controller")
 
@@ -275,10 +275,6 @@ _COLUMNS = (
     "files_total", "files_done", "created_at", "started_at", "finished_at",
 )
 _OPERATIONS_SELECT = ", ".join(_COLUMNS)
-_OWN_GRAB_SELECT = (
-    "id, source, movie_id, episode_id, series_id, guid, indexer_id, "
-    "grabbed_at, destination, quality, direct, client_name, client_hash"
-)
 _AUTO_COPY_LOG_SELECT = "id, key, source, title, decision, reason, at"
 
 _conn: sqlite3.Connection | None = None
@@ -546,95 +542,13 @@ def is_auto_copy_handled(key: str) -> bool:
 
 
 def list_own_grabs(since: float, limit: int = 200) -> list[dict]:
-    """Own-grab rows grabbed at or after `since`, newest first, as plain dicts.
-
-    `since` bounds the read: a trace's `date` is fixed at the arr's grab instant,
-    so a grab the app launched can still be matched hours later, and the caller
-    chooses how far back that is worth loading. Degrades to [] when the store is
-    unavailable — the caller treats that as "no grab is provably ours", and the
-    policy then skips instead of copying something nobody asked for (D3).
-    """
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                f"SELECT {_OWN_GRAB_SELECT} FROM own_grabs WHERE grabbed_at >= ? "
-                "ORDER BY grabbed_at DESC LIMIT ?",
-                (since, limit),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read own grabs: %s", exc)
-            return []
+    """Own-grab rows grabbed at or after `since`, newest first, as plain dicts."""
+    return history_own_grabs.list_grabs(_conn, _lock, since, limit)
 
 
 def own_grabs_latest_rows(since: float) -> dict[tuple[str, str, int], dict]:
-    """Newest own-grab row per title, carrying both WHEN and WHERE.
-
-    The single reader behind every own-grab mark. It returns full rows rather
-    than only the instant so a surface can render the date and the destination
-    from ONE row: mixing a date from one grab with a folder from another is the
-    exact wrong answer this shape makes impossible.
-
-    There is deliberately NO ``LIMIT``: the sibling reader `list_own_grabs` caps
-    at 200 rows, and applying a cap here would silently drop marks for every
-    title past it. A dropped mark reads as "never requested", which is a wrong
-    answer on screen, and a wrong answer is worse than a slower query. The
-    result is bounded by how many distinct titles were grabbed in the window,
-    not by the raw number of grabs.
-
-    Keys are ``(source, kind, id)`` with ``kind`` in ``{"movie", "episode",
-    "series"}``. The kind is part of the key because a movie, an episode and a
-    series can carry the same numeric id and must not collide.
-
-    One row can contribute MORE THAN ONE key: an episode grab records both the
-    episode and its series, because the "Todas" tab shows series cards and a
-    series card has to read "we asked for something from this series". Rows are
-    read oldest-first and a later row overwrites an earlier one, so the series
-    mark is the newest episode grab for that series even though one series is a
-    single key shared by many episodes; `id` breaks same-instant ties so the
-    winner is deterministic.
-
-    A row with no movie, episode or series id cannot be keyed and is skipped.
-
-    Degrades to ``{}`` when the store is unavailable: the caller treats that as
-    "no marks", which is the safe direction — an unmarked card is the status quo
-    and never a claim that the title was not requested.
-    """
-    with _lock:
-        if _conn is None:
-            return {}
-        try:
-            rows = _conn.execute(
-                "SELECT source, movie_id, episode_id, series_id, "
-                "       grabbed_at, destination "
-                "FROM own_grabs WHERE grabbed_at >= ? "
-                "ORDER BY grabbed_at ASC, id ASC",
-                (since,),
-            ).fetchall()
-        except sqlite3.Error as exc:
-            log.warning("Could not read own grab marks: %s", exc)
-            return {}
-
-    marks: dict[tuple[str, str, int], dict] = {}
-    for row in rows:
-        source = row["source"]
-        grabbed_at = float(row["grabbed_at"])
-        destination = row["destination"]
-        keys: list[tuple[str, str, int]] = []
-        # movie_id wins when both are set, matching how the app records a grab:
-        # a movie grab carries no episode.
-        if row["movie_id"] is not None:
-            keys.append((source, "movie", int(row["movie_id"])))
-        elif row["episode_id"] is not None:
-            keys.append((source, "episode", int(row["episode_id"])))
-        # Independent of the branch above: an episode grab also marks its series.
-        if row["series_id"] is not None:
-            keys.append((source, "series", int(row["series_id"])))
-        for key in keys:
-            marks[key] = {"grabbed_at": grabbed_at, "destination": destination}
-    return marks
+    """Newest own-grab row per title, carrying both WHEN and WHERE."""
+    return history_own_grabs.latest_rows(_conn, _lock, since)
 
 
 def own_grabs_latest_map(
@@ -642,73 +556,15 @@ def own_grabs_latest_map(
     *,
     rows: dict[tuple[str, str, int], dict] | None = None,
 ) -> dict[tuple[str, str, int], float]:
-    """Latest own-grab instant per title, for callers that only need the date.
-
-    A projection of `own_grabs_latest_rows`, not a second query, so the instant
-    and the destination a surface renders can never come from two different
-    rows. Pass `rows` when the caller already read them (a route that also
-    renders the destination) so one request reads the store once instead of
-    twice; the default re-reads for the date-only callers.
-    """
+    """Latest own-grab instant per title, for callers that only need the date."""
     if rows is None:
         rows = own_grabs_latest_rows(since)
     return {key: row["grabbed_at"] for key, row in rows.items()}
 
 
 def own_grabs_for(source: str, kind: str, item_id: int) -> list[dict]:
-    """Every own-grab row for ONE title, oldest first, as plain dicts.
-
-    The full history behind a single mark: a movie can have been grabbed at
-    1080p into the library and later at 2160p into `path_4k`, and a surface
-    answering "what do we already have?" must see BOTH — collapsing to the
-    newest row would hide the first grab, and a missing grab reads as "we
-    never downloaded this", which authorizes downloading it again. The reader
-    returns full rows rather than a projection because the caller renders
-    `quality`, `destination` and `grabbed_at` from the SAME row, for the reason
-    `own_grabs_latest_rows` gives: mixing a field from one grab with a field
-    from another is exactly the wrong answer that shape makes impossible.
-
-    Keyed identically to `own_grabs_latest_rows`: ``(source, kind, id)`` with
-    ``kind`` in ``{"movie", "episode", "series"}``. ``movie_id`` wins when a
-    row somehow carries both ids, and a series key matches every episode grab
-    of that series — so a row is findable under exactly the keys that reader
-    would assign it, and the two surfaces can never disagree about which rows
-    belong to a title. An unknown ``kind`` raises ValueError: returning ``[]``
-    would claim "never grabbed", and that is the wrong answer a typo must not
-    be able to produce.
-
-    There is deliberately NO ``LIMIT`` and NO time window: every other reader
-    bounds its read (`list_own_grabs` caps at 200 rows, the mark readers bound
-    themselves to a lookback), and any bound here would silently drop a grab
-    of THIS title. A dropped grab reads as "we never downloaded this" — the
-    wrong answer that lets someone download it twice. The result is bounded by
-    how many times this title was grabbed, which is small.
-
-    Degrades to ``[]`` when the store is unavailable or the read fails, like
-    every other reader here — never raises.
-    """
-    column = {
-        "movie": "movie_id = ?",
-        # `movie_id` wins when both are set, matching the keying above: a row
-        # keyed as a movie must not ALSO surface under an episode key.
-        "episode": "movie_id IS NULL AND episode_id = ?",
-        "series": "series_id = ?",
-    }.get(kind)
-    if column is None:
-        raise ValueError(f"unknown own-grab kind: {kind!r}")
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                f"SELECT {_OWN_GRAB_SELECT} FROM own_grabs WHERE source = ? AND {column} "
-                "ORDER BY grabbed_at ASC, id ASC",
-                (source, item_id),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read own grabs for %s/%s/%s: %s", source, kind, item_id, exc)
-            return []
+    """Every own-grab row for ONE title, oldest first, as plain dicts."""
+    return history_own_grabs.list_for(_conn, _lock, source, kind, item_id)
 
 
 def record_own_grab(
@@ -726,56 +582,23 @@ def record_own_grab(
     client_name: str = "",
     client_hash: str = "",
 ) -> None:
-    """Record one grab this app launched. Best-effort: never raises.
-
-    `guid` is audit only: the release guid cannot be matched against the arr's
-    history (see the schema comment). Matching is by title id + time.
-
-    `destination` is the folder the user picked for THIS release, or ``None``
-    for the arr's library. ``None``/NULL is the whole "library" meaning — there
-    is deliberately no sentinel string, so a later reader can treat a missing
-    value as the default without decoding a magic word. The route validates the
-    path before it reaches here; this writer only stores it.
-
-    `quality` is Radarr's quality name for the grabbed release. ``None`` means
-    unknown and MUST stay unknown: substituting a guess would put it in a
-    filename later, which is far harder to notice than an empty cell.
-
-    ``direct`` marks a download added straight to the client under this app's
-    own category: the arr never saw it. ``client_name``/``client_hash`` are how
-    the client will know it — the trace builder joins the client's torrent on
-    them, because no arr history row will ever exist for it.
-    """
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO own_grabs "
-                "(source, movie_id, episode_id, series_id, guid, indexer_id, "
-                " grabbed_at, destination, quality, direct, client_name, client_hash) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    source,
-                    movie_id,
-                    episode_id,
-                    series_id,
-                    guid or "",
-                    indexer_id or 0,
-                    time.time() if grabbed_at is None else grabbed_at,
-                    destination or None,
-                    quality or None,
-                    1 if direct else 0,
-                    client_name or None,
-                    client_hash or None,
-                ),
-            )
-            _conn.commit()
-        except (sqlite3.Error, TypeError, ValueError) as exc:
-            # Broader than the other writers on purpose: the caller is a request
-            # handler that has ALREADY grabbed successfully, so an escaping error
-            # would turn a completed grab into an HTTP 500.
-            log.warning("Could not record own grab (%s/%s): %s", source, guid, exc)
+    """Record one grab this app launched. Best-effort: never raises."""
+    history_own_grabs.record(
+        _conn,
+        _lock,
+        source,
+        movie_id=movie_id,
+        episode_id=episode_id,
+        series_id=series_id,
+        guid=guid,
+        indexer_id=indexer_id,
+        grabbed_at=grabbed_at,
+        destination=destination,
+        quality=quality,
+        direct=direct,
+        client_name=client_name,
+        client_hash=client_hash,
+    )
 
 
 # ── First-seen reference for the grace window (T10) ──────────────────────────
