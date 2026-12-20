@@ -12,6 +12,32 @@
   z-index: 10;
 }
 
+.topbar-start {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.topbar-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elev);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.topbar-menu:hover {
+  background: var(--hover);
+}
+
 .topbar-left {
   display: flex;
   flex-direction: column;

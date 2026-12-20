@@ -161,6 +161,7 @@ function App() {
 
   // Hoisted with the queries: the dashboard-only readers below gate on it.
   const [page, setPage] = usePageRoute()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   // T3/S1 — the hash carries the just-submitted mix's task id to Seguimiento
   // (`#/seguimiento?highlight=<task id>`, the same hash contract useHashState
@@ -342,7 +343,9 @@ function App() {
     <EventStreamContext.Provider value={eventStream}>
       <div className="layout">
         <Sidebar active={page} onNavigate={setPage} developer={developer} hidden={hiddenPages}
-          onLogout={authState.has_user ? handleLogout : undefined} />
+          onLogout={authState.has_user ? handleLogout : undefined}
+          open={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)} />
 
         <div className="main">
           <Topbar
@@ -351,6 +354,8 @@ function App() {
             lastUpdated={data ? Date.now() : null}
             right={<ServiceChips services={services} />}
             subtitle={PAGE_SUBTITLES[page]}
+            onOpenMenu={() => setMobileNavOpen(true)}
+            menuOpen={mobileNavOpen}
           />
 
           <div className="content-and-queue">

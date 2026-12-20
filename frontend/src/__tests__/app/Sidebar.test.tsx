@@ -147,4 +147,27 @@ describe('Sidebar', () => {
     expect(index('Series')).toBeLessThan(index('Seguimiento'))
     expect(index('Seguimiento')).toBeLessThan(index('Disco'))
   })
+
+  it('supports opening and closing as a mobile drawer', () => {
+    const onClose = vi.fn()
+    const onNavigate = vi.fn()
+    const { container } = render(
+      <Sidebar active="dashboard" onNavigate={onNavigate} developer={false} open={true} onClose={onClose} />,
+    )
+
+    expect(container.querySelector('.sidebar.open')).toBeInTheDocument()
+    const backdrop = container.querySelector('.sidebar-backdrop')
+    expect(backdrop).toBeInTheDocument()
+
+    const closeButton = container.querySelector('.sb-close')
+    expect(closeButton).toHaveAttribute('aria-label', 'Cerrar menú')
+
+    fireEvent.click(closeButton!)
+    fireEvent.click(backdrop!)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByText('Películas'))
+
+    expect(onNavigate).toHaveBeenCalledWith('peliculas')
+    expect(onClose).toHaveBeenCalledTimes(4)
+  })
 })
