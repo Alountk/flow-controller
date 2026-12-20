@@ -36,7 +36,7 @@
   font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
 }
 
 .fm-action-btn:hover {
