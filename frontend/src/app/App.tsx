@@ -185,7 +185,7 @@ function App() {
     [setPage, setHighlightTask],
   )
 
-  const { data, error, isPending } = useQuery<StatusResponse>({
+  const { data, dataUpdatedAt: statusUpdatedAt, error, isPending } = useQuery<StatusResponse>({
     queryKey: ['status'],
     queryFn: () => fetchJson('/api/status'),
     // B2: on the stream `kind:"status"` invalidates this query after every
@@ -351,7 +351,7 @@ function App() {
           <Topbar
             title={PAGE_TITLES[page]}
             loading={isPending}
-            lastUpdated={data ? Date.now() : null}
+            lastUpdated={data && statusUpdatedAt > 0 ? statusUpdatedAt : null}
             right={<ServiceChips services={services} />}
             subtitle={PAGE_SUBTITLES[page]}
             onOpenMenu={() => setMobileNavOpen(true)}
@@ -409,7 +409,7 @@ function App() {
 
                   <ActivityTable
                     items={activityData?.items ?? []}
-                    updatedAt={activityData?.updated_at ?? Date.now() / 1000}
+                    updatedAt={activityData?.updated_at ?? null}
                     isFetching={activityFetching}
                     onRefresh={() =>
                       queryClient.invalidateQueries({ queryKey: ['activity'] })
