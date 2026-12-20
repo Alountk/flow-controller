@@ -7,7 +7,6 @@ import {
   type ActionKey,
   type ActionMeta,
   type ActionsResponse,
-  type Trace,
   type TraceResponse,
   type TraceStage,
 } from '../shared/types.ts'
@@ -36,6 +35,7 @@ import {
   type StageFilter,
   type TraceRowData,
 } from '../features/seguimiento/model.ts'
+import { TraceDetailPanel } from '../features/seguimiento/TraceDetailPanel.tsx'
 import { rowProgress } from './rowProgress.ts'
 import { TraceStepper, type CopyPhase } from './TraceStepper.tsx'
 import './Seguimiento.css'
@@ -434,171 +434,6 @@ function MixRow({
         </div>
       </div>
     </article>
-  )
-}
-
-/** One `dt`/`dd` row; an absent fact reads `—`, never a guess. */
-function DetailRow({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string
-  value: string | number | null | undefined
-  /** Machine facts (paths, IDs) read monospace; human labels never do. */
-  mono?: boolean
-}) {
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd className={mono ? 'sg-det-mono' : undefined}>{value ?? '—'}</dd>
-    </>
-  )
-}
-
-/**
- * F-09 phase 2's "Ver detalles": the full record `/api/trace` carries for one
- * download, resolving the chosen prototype's open question (panel or separate
- * view) in favour of the panel — the maestro–detalle Películas/Series already
- * chose, but overlaid on the unified list instead of re-flowing it.
- *
- * Coexistence is construction, not negotiation: the panel is absolutely
- * positioned INSIDE `.sg-frame`, a sibling of `.sg` — never a row of the
- * list. Opening it changes neither the rows nor the sweep below them (the
- * unit contract pins exactly that), and the list keeps polling underneath
- * and shows again the moment the panel closes.
- *
- * The honesty rule is inherited verbatim: only fields the payload carries —
- * no speed, no ETA, nothing extrapolated. Every field of the retired
- * Trazabilidad's record is here; queue messages appear in full (the row
- * shows only the first).
- *
- * Presentation follows Stitch 05: the title rides IN the header row, the
- * body is three headed groups (General / Ficheros / Bloqueo/Cola) instead
- * of one flat list, and paths/IDs read monospace (`sg-det-mono`, C-06).
- */
-function TraceDetailPanel({ trace, onClose }: { trace: Trace; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const torrent = trace.torrent
-  const queue = trace.queue
-  const messages = queue?.messages ?? []
-
-  return (
-    <aside className="sg-det" aria-label={`Detalle de ${trace.title}`}>
-      {/* Header zone (Stitch 05): title + stage pill + status chips + close —
-          the title lives IN this row, never below it. */}
-      <div className="sg-det-head">
-        <h3 className="sg-det-title">{trace.title}</h3>
-        <span className={`sg-svc sg-${trace.source}`}>{trace.source}</span>
-        <span className={`sg-pill sg-pill-${trace.stage}`}>{STAGE_LABELS[trace.stage]}</span>
-        {trace.category_ok === false && (
-          <span className="sg-chip sg-chip-warn" title={trace.expected_category ?? undefined}>
-            Cat. incorrecta
-          </span>
-        )}
-        {trace.paused && <span className="sg-chip">En pausa</span>}
-        <button
-          type="button"
-          className="sg-det-close"
-          aria-label="Cerrar detalle"
-          onClick={onClose}
-          autoFocus
-        >
-          ×
-        </button>
-      </div>
-
-      {/* Body in three visible groups (Stitch 05): one flat ~20-row list
-          answers nothing — the headings are how the operator scans it. */}
-      <section className="sg-det-group">
-        <h4 className="sg-det-group-title">General</h4>
-        <dl className="sg-det-meta">
-          <DetailRow label="Etapa" value={STAGE_LABELS[trace.stage]} />
-          <DetailRow label="Fecha" value={trace.date} />
-          <DetailRow label="Índice" value={trace.indexer} />
-          <DetailRow label="Cliente de descarga" value={trace.download_client} />
-          <DetailRow label="Host del cliente" value={trace.download_client_host} />
-          <DetailRow label="ID de descarga" value={trace.download_id} mono />
-          <DetailRow label="Hash emparejado" value={trace.matched_hash} mono />
-          <DetailRow label="Pausa" value={trace.paused ? 'Sí' : 'No'} />
-          <dt>Progreso</dt>
-          <dd className="sg-det-progress">
-            {torrent ? (
-              <>
-                <div
-                  className="sg-bar"
-                  role="progressbar"
-                  aria-valuenow={torrent.progress}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label={`Progreso de ${trace.title} (detalle)`}
-                >
-                  <i style={{ width: `${torrent.progress}%` }} />
-                </div>
-                <span>{torrent.progress}%</span>
-              </>
-            ) : (
-              '—'
-            )}
-          </dd>
-        </dl>
-      </section>
-
-      <section className="sg-det-group">
-        <h4 className="sg-det-group-title">Ficheros</h4>
-        <dl className="sg-det-meta">
-          {torrent && (
-            <>
-              <DetailRow label="Estado del torrent" value={torrent.state} />
-              <DetailRow label="Categoría" value={torrent.category} />
-              <DetailRow label="Tamaño" value={torrent.size === null ? null : formatBytes(torrent.size)} />
-              <DetailRow label="Guardado en" value={torrent.save_path} mono />
-              <DetailRow label="Ruta actual" value={torrent.current_path} mono />
-              <DetailRow label="Contenido" value={torrent.content_path} mono />
-            </>
-          )}
-          <DetailRow label="Destino" value={trace.destination} mono />
-          {queue && <DetailRow label="Ruta de salida" value={queue.output_path} mono />}
-        </dl>
-      </section>
-
-      <section className="sg-det-group">
-        <h4 className="sg-det-group-title">Bloqueo/Cola</h4>
-        <dl className="sg-det-meta">
-          {queue && (
-            <>
-              <DetailRow label="Estado de la cola" value={queue.state} />
-              <DetailRow label="Estado de importación" value={queue.status} />
-            </>
-          )}
-          <DetailRow label="Categoría esperada" value={trace.expected_category} />
-          <DetailRow label="ID de cola" value={trace.ids.queue_id} mono />
-          <DetailRow label="ID de episodio" value={trace.ids.episode_id} mono />
-          <DetailRow label="ID de película" value={trace.ids.movie_id} mono />
-          <DetailRow label="ID de serie" value={trace.ids.series_id} mono />
-        </dl>
-      </section>
-
-      {messages.length > 0 && (
-        <div className="sg-det-why">
-          <span className="sg-det-why-label">Motivo</span>
-          {/* Every message the payload carries, in the order it reported
-              them — the row only had room for the first. */}
-          <ol className="sg-det-why-list">
-            {messages.map((m, i) => (
-              <li key={`${i}-${m}`}>{m}</li>
-            ))}
-          </ol>
-        </div>
-      )}
-    </aside>
   )
 }
 
