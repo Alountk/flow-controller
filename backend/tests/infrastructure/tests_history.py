@@ -1459,3 +1459,28 @@ def test_a_fresh_database_is_created_with_the_direct_columns(tmp_path):
     assert version == history.SCHEMA_VERSION
     for column in ("direct", "client_name", "client_hash"):
         assert column in columns
+
+
+def test_own_grabs_grabbed_at_index_is_used_for_window_queries(tmp_path):
+    """Window reads order by `grabbed_at DESC` and must use the index."""
+    path = tmp_path / "history.db"
+    history.close()
+    history.init_db(path)
+    history.close()
+
+    conn = sqlite3.connect(path)
+    try:
+        indexes = {row[1] for row in conn.execute("PRAGMA index_list(own_grabs)")}
+        plan = " ".join(
+            row[3]
+            for row in conn.execute(
+                "EXPLAIN QUERY PLAN "
+                "SELECT * FROM own_grabs WHERE grabbed_at >= ? "
+                "ORDER BY grabbed_at DESC LIMIT 200",
+                (1000.0,),
+            )
+        )
+    finally:
+        conn.close()
+    assert "idx_own_grabs_grabbed_at" in indexes
+    assert "idx_own_grabs_grabbed_at" in plan
