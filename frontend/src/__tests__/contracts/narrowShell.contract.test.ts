@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { readCssBundle } from './readCssBundle.ts'
 
 /**
  * El armazón en pantallas estrechas: dos reglas que existen pero no ganan.
@@ -27,7 +28,7 @@ const SOURCES = import.meta.glob('/src/**/*.css', {
 }) as Record<string, string>
 
 const globalCss = SOURCES['/src/styles/global.css'] ?? ''
-const settingsCss = SOURCES['/src/features/settings/Settings.css'] ?? ''
+const settingsCss = readCssBundle('src/features/settings/Settings.css')
 const topbarCss = SOURCES['/src/app/Topbar.css'] ?? ''
 
 /** El bloque `@media (max-width: N)` con su contenido, o cadena vacía. */

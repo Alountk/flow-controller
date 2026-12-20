@@ -1,0 +1,412 @@
+/* ── Settings page ──────────────────────────────────────────────── */
+/* Doble raíl (config-1x1 T3/S2, stitch-12-general.html): sub-raíl vertical
+   ~320px a la izquierda + panel de contenido a la derecha. */
+.settings-page {
+  display: flex;
+  align-items: stretch;
+}
+
+/* ── Sub-raíl vertical de Configuración ────────────────────────── */
+.settings-rail {
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.settings-rail-top {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.settings-rail-title {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-rail-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.settings-rail-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-rail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.settings-rail-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.settings-rail-item.active {
+  background: var(--surface-1);
+  border-color: var(--border);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.settings-rail-item-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+
+.settings-rail-item-tag {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Tarjeta de pie del raíl («Sincronización de Daemons…»). */
+.settings-rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.settings-rail-foot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-rail-foot-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+/* Por debajo del ancho que el armazón de dos columnas del diseño necesita, el
+   raíl deja de ser columna: con sus 320px fijos el panel quedaba en 276px y
+   cada fila desbordaba (`S1: campos que se sobreponen`). Apilado, caben los dos.
+   Va aquí, después de las reglas del raíl, porque con la misma especificidad
+   gana la última del archivo: escrito antes, no se aplicaba nunca. */
+@media (max-width: 1024px) {
+  .settings-page {
+    flex-direction: column;
+  }
+
+  .settings-rail {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* ── Panel de contenido (General | Indexadores) ────────────────── */
+.settings-panel {
+  flex: 1;
+  min-width: 0;
+  padding: 32px;
+  overflow-y: auto;
+}
+
+/* `hidden` debe ganarle a cualquier display del panel. */
+.settings-panel[hidden] {
+  display: none;
+}
+
+.settings-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* A 380px el título y los dos botones no caben en una línea: sin envolver,
+     «Guardar cambios» se salía 20px del panel. */
+  flex-wrap: wrap;
+  gap: 16px;
+  row-gap: 12px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+}
+
+.settings-panel-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.settings-panel-subtitle {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.settings-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* T6/S4 — estado dirty (cambios sin guardar). El repo no tenía diseño para
+   este estado: se elige una píldora ámbar (token `--warn`, el de los estados
+   de aviso) para el marcador, y un anillo ámbar sobre el «Guardar cambios»
+   de cabecera. Mismo lenguaje de tokens que los badges vecinos. */
+.settings-unsaved-badge {
+  padding: 4px 10px;
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.settings-btn-primary.settings-btn-dirty {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.settings-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.settings-btn-primary {
+  padding: 8px 20px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--on-fill);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.settings-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 85%, var(--on-fill));
+  border-color: color-mix(in srgb, var(--accent) 85%, var(--on-fill));
+}
+
+.settings-btn-secondary {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.settings-btn-secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.settings-section {
+  margin-bottom: 28px;
+  max-width: 72rem;
+}
+
+/* Cabecera de tarjeta del diseño: icono, título y subtítulo, con el borde
+   inferior del diseño. El borde vive aquí y no en el título, o saldría doble
+   cuando la tarjeta tiene subtítulo. */
+.settings-section-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-section-icon {
+  display: inline-flex;
+  color: var(--text-dim);
+}
+
+.settings-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+.settings-section-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.settings-group {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  /* stitch-12: `grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6` — two fields
+     side by side once there is room, one column below. */
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: 32px;
+  align-items: end;
+}
+
+@media (min-width: 900px) {
+  .settings-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.settings-group h4,
+.settings-group-actions {
+  grid-column: 1 / -1;
+}
+
+.settings-group h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* «Probar conexión» de cada tarjeta: el veredicto va como toast (mismo
+   patrón que la tarjeta aMule EC); aquí sólo la separación del botón. */
+.settings-group-actions {
+  margin-top: 10px;
+}
+
+.settings-logs-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.settings-toggle-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.settings-logs-scroll {
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 12px;
+}
+
+.settings-logs-empty {
+  color: var(--text-secondary);
+  text-align: center;
+  padding: 20px;
+}
+
+.settings-log-entry {
+  display: flex;
+  gap: 8px;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.4;
+}
+
+.settings-log-entry:last-child {
+  border-bottom: none;
+}
+
+.log-time {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.log-level {
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 50px;
+}
+
+.log-level-warning {
+  color: var(--warn);
+}
+
+.log-level-error {
+  color: var(--bad);
+}
+
+.log-level-critical {
+  color: var(--bad-strong);
+}
+
+.log-message {
+  color: var(--text);
+  word-break: break-word;
+}
+
+/* El guardado vive en la cabecera del panel (stitch-12); no hay barra de
+   acciones inferior — la clase se retira con el elemento. */
+.settings-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ok-dim);
+  color: var(--on-fill);
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 300;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
