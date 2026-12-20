@@ -86,4 +86,12 @@ describe('armazón por debajo de 768px', () => {
     const narrow = mediaBlock(settingsCss, 1024)
     expect(rule(narrow, '.settings-rail')).toMatch(/width:\s*(100%|auto)/)
   })
+
+  it('muestra el disparador móvil, el backdrop y mantiene flex en el drawer abierto', () => {
+    const narrow = mediaBlock(globalCss, 768)
+    expect(rule(narrow, '.topbar-menu')).toMatch(/display:\s*inline-flex/)
+    expect(rule(narrow, '.sidebar-backdrop')).toMatch(/display:\s*block/)
+    expect(rule(narrow, '.sidebar.open')).toMatch(/display:\s*flex/)
+    expect(rule(narrow, '.sidebar.open .sb-close')).toMatch(/display:\s*inline-flex/)
+  })
 })

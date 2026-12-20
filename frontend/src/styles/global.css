@@ -218,18 +218,35 @@ body {
 
   .topbar {
     display: flex;
+    padding: 8px 16px;
+  }
+
+  .topbar-menu {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: color-mix(in srgb, var(--text) 35%, transparent);
   }
 
   .sidebar.open {
-    display: block;
+    display: flex;
     position: fixed;
     top: 0;
     left: 0;
     width: 240px;
     height: 100vh;
     z-index: 1000;
-    background: var(--bg);
+    background: var(--bg-elev);
     border-right: 1px solid var(--border);
+  }
+
+  .sidebar.open .sb-close {
+    display: inline-flex;
   }
 
   .trace-table-wrap {

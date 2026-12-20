@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { PAGE_PATHS, type Page } from '../shared/hooks/usePageRoute.ts'
 import { Icon } from '../shared/ui/Icon.tsx'
 import type { IconName } from '../shared/ui/iconPaths.ts'
@@ -45,65 +45,106 @@ interface Props {
   children?: ReactNode
   /** Present only when a login account protects the panel. */
   onLogout?: () => void
+  open?: boolean
+  onClose?: () => void
 }
 
-export function Sidebar({ active, onNavigate, developer, hidden = [], onLogout }: Props) {
+export function Sidebar({
+  active,
+  onNavigate,
+  developer,
+  hidden = [],
+  onLogout,
+  open = false,
+  onClose,
+}: Props) {
+  useEffect(() => {
+    if (!open || !onClose) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose?.()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   const visibleItems = NAV_ITEMS.filter((item) => !hidden.includes(item.key))
+  function handleNavClick(page: Page) {
+    onNavigate(page)
+    onClose?.()
+  }
+
   return (
-    <aside className="sidebar">
-      <div className="sb-header">
-        <div className="sb-brand">Flow<span>Controller</span></div>
-        <div className="sb-tagline">Gestor Multimedia</div>
-        <div className="sb-version">{APP_VERSION_LABEL}</div>
-      </div>
-
-      <nav className="sb-nav">
-        <div className="sb-section">Principal</div>
-        {visibleItems.map((item) => (
-          <a
-            key={item.key}
-            href={PAGE_PATHS[item.key]}
-            className={`sb-link ${active === item.key ? 'active' : ''}`}
-            onClick={(e) => { e.preventDefault(); onNavigate(item.key) }}
-          >
-            <Icon name={item.icon} size={20} className="sb-icon" />
-            {item.label}
-          </a>
-        ))}
-
-        {developer && (
-          <>
-            <div className="sb-section">Desarrollo</div>
-            {NAV_SYSTEM.map((item) => (
-              <a
-                key={item.key}
-                href={PAGE_PATHS[item.key]}
-                className={`sb-link ${active === item.key ? 'active' : ''}`}
-                onClick={(e) => { e.preventDefault(); onNavigate(item.key) }}
-              >
-                <Icon name={item.icon} size={20} className="sb-icon" />
-                {item.label}
-              </a>
-            ))}
-          </>
-        )}
-      </nav>
-
-      {onLogout && (
-        <div className="sb-actions">
-          <button type="button" className="sb-action" onClick={onLogout}>
-            <Icon name="logout" size={18} /> Cerrar sesión
-          </button>
-        </div>
+    <>
+      {open && onClose && (
+        <div className="sidebar-backdrop" aria-hidden="true" onClick={onClose} />
       )}
-
-      <div className="sb-footer">
-        <div className="sb-avatar">FC</div>
-        <div className="sb-user-info">
-          <div className="sb-user-name">Flow Controller</div>
-          <div className="sb-user-role">Home Server</div>
+      <aside className={open ? 'sidebar open' : 'sidebar'}>
+        <div className="sb-header">
+          <div className="sb-header-text">
+            <div className="sb-brand">Flow<span>Controller</span></div>
+            <div className="sb-tagline">Gestor Multimedia</div>
+            <div className="sb-version">{APP_VERSION_LABEL}</div>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              className="sb-close"
+              onClick={onClose}
+              aria-label="Cerrar menú"
+            >
+              <Icon name="close" size={18} />
+            </button>
+          )}
         </div>
-      </div>
-    </aside>
+
+        <nav className="sb-nav">
+          <div className="sb-section">Principal</div>
+          {visibleItems.map((item) => (
+            <a
+              key={item.key}
+              href={PAGE_PATHS[item.key]}
+              className={`sb-link ${active === item.key ? 'active' : ''}`}
+              onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
+            >
+              <Icon name={item.icon} size={20} className="sb-icon" />
+              {item.label}
+            </a>
+          ))}
+
+          {developer && (
+            <>
+              <div className="sb-section">Desarrollo</div>
+              {NAV_SYSTEM.map((item) => (
+                <a
+                  key={item.key}
+                  href={PAGE_PATHS[item.key]}
+                  className={`sb-link ${active === item.key ? 'active' : ''}`}
+                  onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
+                >
+                  <Icon name={item.icon} size={20} className="sb-icon" />
+                  {item.label}
+                </a>
+              ))}
+            </>
+          )}
+        </nav>
+
+        {onLogout && (
+          <div className="sb-actions">
+            <button type="button" className="sb-action" onClick={onLogout}>
+              <Icon name="logout" size={18} /> Cerrar sesión
+            </button>
+          </div>
+        )}
+
+        <div className="sb-footer">
+          <div className="sb-avatar">FC</div>
+          <div className="sb-user-info">
+            <div className="sb-user-name">Flow Controller</div>
+            <div className="sb-user-role">Home Server</div>
+          </div>
+        </div>
+      </aside>
+    </>
   )
 }
