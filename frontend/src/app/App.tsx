@@ -52,12 +52,12 @@ const Settings = lazy(() =>
 )
 
 import {
-  apiFetch,
   fetchAuthState,
   logout,
   setUnauthorizedHandler,
   type AuthState,
 } from '../shared/api/auth.ts'
+import { fetchJson, useDashboardData } from './useDashboardData.ts'
 import { usePageRoute } from '../shared/hooks/usePageRoute.ts'
 import { useHashState } from '../shared/hooks/useHashState.ts'
 import { useConfiguredServices } from '../shared/hooks/useConfiguredServices.ts'
@@ -65,34 +65,11 @@ import { useEventStream, EventStreamContext } from '../shared/hooks/useEventStre
 import { fetchSetupStatus } from '../shared/api/setup.ts'
 import {
   parseStatus,
-  type ActionsResponse,
   type ServiceStatus,
-  type StatusResponse,
   type ServiceKey,
-  type TraceResponse,
   type ConfigResponse,
-  type DownloadsResponse,
-  type DiskResponse,
-  type ActivityResponse,
 } from '../shared/types.ts'
 import type { Page } from './Sidebar.tsx'
-
-/**
- * Authenticated JSON fetch.
- *
- * It used to call bare `fetch`, so /api/status, /api/trace and /api/actions
- * went out with no X-Api-Key header. They were unauthenticated at the time, so
- * nobody noticed; the moment those routes started requiring the key, every
- * dashboard call failed with 401 for anyone who had one configured.
- *
- * It goes through `apiFetch` so a rejected key also re-prompts. `init` rides
- * along so callers can pass an AbortSignal (B-12: the activity query hands
- * React Query's signal to fetch through here). */
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await apiFetch(url, init)
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json() as Promise<T>
-}
 
 const SERVICES: { key: ServiceKey; label: string }[] = [
   { key: 'radarr', label: 'Radarr' },
@@ -185,59 +162,22 @@ function App() {
     [setPage, setHighlightTask],
   )
 
-  const { data, dataUpdatedAt: statusUpdatedAt, error, isPending } = useQuery<StatusResponse>({
-    queryKey: ['status'],
-    queryFn: () => fetchJson('/api/status'),
-    // B2: on the stream `kind:"status"` invalidates this query after every
-    // backend check — the 5 s poll is the fallback, not the cadence.
-    refetchInterval: eventStream.connected ? false : 5000,
-    enabled: authenticated,
-  })
-
-  const { data: traceData, isPending: traceLoading } = useQuery<TraceResponse>({
-    queryKey: ['trace'],
-    queryFn: () => fetchJson('/api/trace'),
-    // B2: `kind:"trace"` keeps flowing from the backend refresher even with
-    // no reader polling — the 15 s poll sleeps on the stream and stands off it.
-    refetchInterval: eventStream.connected ? false : 15000,
-    enabled: authenticated,
-  })
-
-  const { data: actionsData } = useQuery<ActionsResponse>({
-    queryKey: ['actions'],
-    queryFn: () => fetchJson('/api/actions'),
-    refetchInterval: 60000,
-    enabled: authenticated && page === 'seguimiento',
-  })
-
-  // Dashboard-only readers (Stitch 01): the downloads snapshot feeds the
-  // "Descargas atascadas" card (the `kind:"downloads"` event invalidates this
-  // key; the 10 s poll is the fallback), the disk volumes feed "Espacio en
-  // disco" — the DiskSpace page shares the ['disk'] key when you open it.
-  const { data: downloadsData } = useQuery<DownloadsResponse>({
-    queryKey: ['downloads'],
-    queryFn: () => fetchJson('/api/downloads'),
-    refetchInterval: eventStream.connected ? false : 10000,
-    enabled: authenticated && page === 'dashboard',
-  })
-
-  const { data: diskData } = useQuery<DiskResponse>({
-    queryKey: ['disk'],
-    queryFn: () => fetchJson('/api/disk'),
-    refetchInterval: 30000,
-    enabled: authenticated && page === 'dashboard',
-  })
-
-  // Dashboard-only: the recent-activity table (Stitch 01 §3). The backend's
-  // downloads and task events invalidate this key (S6); the 10 s poll sleeps
-  // on the stream like every other covered query.
-  const { data: activityData, isFetching: activityFetching } = useQuery<ActivityResponse>({
-    queryKey: ['activity'],
-    // B-12: hand React Query's abort signal to the request, so cancelling a
-    // refetch aborts the stale GET instead of letting it run to completion.
-    queryFn: ({ signal }) => fetchJson('/api/activity', { signal }),
-    refetchInterval: eventStream.connected ? false : 10000,
-    enabled: authenticated && page === 'dashboard',
+  const {
+    data,
+    statusUpdatedAt,
+    error,
+    isPending,
+    traceData,
+    traceLoading,
+    actionsData,
+    downloadsData,
+    diskData,
+    activityData,
+    activityFetching,
+  } = useDashboardData({
+    authenticated,
+    page,
+    streamConnected: eventStream.connected,
   })
 
   // The first-run wizard follows the account: the administrator is created
