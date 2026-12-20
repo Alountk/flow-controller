@@ -274,6 +274,15 @@ _COLUMNS = (
     "arr_source", "movie_id", "series_id", "size_bytes", "copied_bytes",
     "files_total", "files_done", "created_at", "started_at", "finished_at",
 )
+_OPERATIONS_SELECT = ", ".join(_COLUMNS)
+_OWN_GRAB_SELECT = (
+    "id, source, movie_id, episode_id, series_id, guid, indexer_id, "
+    "grabbed_at, destination, quality, direct, client_name, client_hash"
+)
+_AUTO_COPY_LOG_SELECT = "id, key, source, title, decision, reason, at"
+_INDEXER_SELECT = (
+    "id, name, url, api_key, key_salt, categories, enabled, created_at, updated_at"
+)
 
 _conn: sqlite3.Connection | None = None
 _lock = threading.RLock()
@@ -400,7 +409,7 @@ def recent_operations(limit: int = 10, offset: int = 0, status: str | None = Non
     with _lock:
         if _conn is None:
             return []
-        sql = "SELECT * FROM operations"
+        sql = f"SELECT {_OPERATIONS_SELECT} FROM operations"
         params: list = []
         if status:
             sql += " WHERE status = ?"
@@ -422,7 +431,7 @@ def get_operation(op_id: str) -> dict | None:
             return None
         try:
             row = _conn.execute(
-                "SELECT * FROM operations WHERE id = ?", (str(op_id),)
+                f"SELECT {_OPERATIONS_SELECT} FROM operations WHERE id = ?", (str(op_id),)
             ).fetchone()
             return dict(row) if row else None
         except sqlite3.Error as exc:
@@ -553,7 +562,7 @@ def list_own_grabs(since: float, limit: int = 200) -> list[dict]:
             return []
         try:
             rows = _conn.execute(
-                "SELECT * FROM own_grabs WHERE grabbed_at >= ? "
+                f"SELECT {_OWN_GRAB_SELECT} FROM own_grabs WHERE grabbed_at >= ? "
                 "ORDER BY grabbed_at DESC LIMIT ?",
                 (since, limit),
             ).fetchall()
@@ -695,7 +704,7 @@ def own_grabs_for(source: str, kind: str, item_id: int) -> list[dict]:
             return []
         try:
             rows = _conn.execute(
-                f"SELECT * FROM own_grabs WHERE source = ? AND {column} "
+                f"SELECT {_OWN_GRAB_SELECT} FROM own_grabs WHERE source = ? AND {column} "
                 "ORDER BY grabbed_at ASC, id ASC",
                 (source, item_id),
             ).fetchall()
@@ -983,7 +992,7 @@ def recent_auto_copy_log(limit: int = 20) -> list[dict]:
             return []
         try:
             rows = _conn.execute(
-                "SELECT * FROM auto_copy_log ORDER BY at DESC, id DESC LIMIT ?",
+                f"SELECT {_AUTO_COPY_LOG_SELECT} FROM auto_copy_log ORDER BY at DESC, id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
             return [dict(row) for row in rows]
@@ -1192,7 +1201,7 @@ def indexers_list() -> list[dict]:
         if _conn is None:
             return []
         try:
-            rows = _conn.execute("SELECT * FROM indexers ORDER BY id").fetchall()
+            rows = _conn.execute(f"SELECT {_INDEXER_SELECT} FROM indexers ORDER BY id").fetchall()
             return [_indexer_public(row) for row in rows]
         except sqlite3.Error as exc:
             log.warning("Could not read indexers: %s", exc)
@@ -1225,7 +1234,7 @@ def indexer_create(
             )
             _conn.commit()
             row = _conn.execute(
-                "SELECT * FROM indexers WHERE id = ?", (cursor.lastrowid,)
+                f"SELECT {_INDEXER_SELECT} FROM indexers WHERE id = ?", (cursor.lastrowid,)
             ).fetchone()
             return _indexer_public(row) if row is not None else None
         except sqlite3.Error as exc:
@@ -1278,7 +1287,7 @@ def indexer_update(
             )
             _conn.commit()
             row = _conn.execute(
-                "SELECT * FROM indexers WHERE id = ?", (indexer_id,)
+                f"SELECT {_INDEXER_SELECT} FROM indexers WHERE id = ?", (indexer_id,)
             ).fetchone()
             return _indexer_public(row) if row is not None else None
         except sqlite3.Error as exc:
@@ -1320,11 +1329,11 @@ def indexers_raw(*, indexer_id: int | None = None) -> list[dict]:
         try:
             if indexer_id is not None:
                 rows = _conn.execute(
-                    "SELECT * FROM indexers WHERE id = ?", (indexer_id,)
+                    f"SELECT {_INDEXER_SELECT} FROM indexers WHERE id = ?", (indexer_id,)
                 ).fetchall()
             else:
                 rows = _conn.execute(
-                    "SELECT * FROM indexers WHERE enabled = 1 ORDER BY id"
+                    f"SELECT {_INDEXER_SELECT} FROM indexers WHERE enabled = 1 ORDER BY id"
                 ).fetchall()
             return [_indexer_raw_row(row) for row in rows]
         except sqlite3.Error as exc:
