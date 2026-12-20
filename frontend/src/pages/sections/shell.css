@@ -1,0 +1,306 @@
+/*
+ * Películas and Series — master-detail shell (PR 1 of F-08, rows + panel
+ * search in PR 5).
+ *
+ * Same visual language as the chosen prototypes
+ * (peliculas-02-maestro-detalle / series-04-maestro-detalle): sub-view tabs,
+ * dense list on the left, detail panel on the right. PR 5 gives the pane's
+ * rows the prototype's shape and hosts the release search inline in the
+ * panel; the mock-up's disabled placeholder controls are gone — the real
+ * ones live inside the Releases tab.
+ */
+
+.section-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 32px;
+}
+
+/* ---- Sub-view tabs ---- */
+.sec-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sec-subtab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  padding: 9px 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sec-subtab:hover {
+  color: var(--text);
+}
+
+.sec-subtab.is-active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.sec-subtab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ---- Master-detail split ---- */
+.sec-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* Per-screen ratios (design handoff): the shared ≈52/48 above stays the
+   default, Películas gives the list 60 and Series gives the panel 60.
+   Scoped through each screen's own root class — no wrapper element. Both
+   tracks keep `minmax(0, …)` so a long path or a wide table contracts the
+   column instead of overflowing the grid. */
+.sec-peliculas .sec-split {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.sec-series .sec-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+}
+
+.sec-master,
+.sec-detail {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* The panel must stay reachable while the list scrolls. The action lives next
+   to the rows it acts on, so a panel that scrolls off the top is a panel you
+   cannot get back to without scrolling up first.
+
+   72px = the sticky topbar (56) + this grid's 16px gap. The panel scrolls
+   internally rather than growing, so a long release list never pushes it
+   below the fold either.
+
+   `sticky` fails SILENTLY the moment an ancestor gains `overflow: hidden` —
+   `.section-shell` and `.layout` must stay free of it. The `overflow: hidden`
+   on the rule above is on this element itself and is harmless. */
+.sec-detail {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+}
+
+/* ---- Master list ---- */
+.sec-master-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sec-master-title {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.sec-master-sub {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.sec-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.sec-table th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* List empty state: a single cell spanning the five columns. */
+.sec-table .sec-empty {
+  text-align: left;
+}
+
+/* ---- Empty states ---- */
+.sec-empty {
+  padding: 24px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.sec-empty-detail {
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ---- Detail panel ---- */
+.sec-detail-head {
+  display: flex;
+  gap: 14px;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sec-poster {
+  width: 72px;
+  height: 104px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--bg-elev-2);
+  border: 1px dashed var(--border);
+}
+
+.sec-detail-titles {
+  min-width: 0;
+}
+
+.sec-detail-titles h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Design-03 header: the title row carries the monitored pill at its right. */
+.sec-detail-titlerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sec-detail-titlerow h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sec-detail-mon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.sec-detail-mon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.sec-detail-mon.on .sec-detail-mon-dot {
+  background: var(--ok);
+}
+
+/* Design-03: `2024 • 166 min` — rendered only when a runtime exists. */
+.sec-detail-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+/* Design-03: mono IMDb chip + the row's own Radarr id under the meta. */
+.sec-detail-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.sec-detail-chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-2);
+}
+
+.sec-detail-id {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.sec-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: 11.5px;
+}
+
+.sec-meta dt {
+  color: var(--text-dim);
+}
+
+.sec-meta dd {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+/* ---- Detail tabs ----
+ * Every tab is real since PR 6: Releases holds the search (PR 5), the rest
+ * carry their own data — no tab renders disabled any more. */
+.sec-detail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.sec-dtab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 9px 11px;
+  cursor: pointer;
+}
+
+.sec-dtab:hover {
+  color: var(--text);
+}
+
+/* The tab whose content is on screen. */
+.sec-dtab.is-active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
