@@ -170,4 +170,24 @@ describe('Sidebar', () => {
     expect(onNavigate).toHaveBeenCalledWith('peliculas')
     expect(onClose).toHaveBeenCalledTimes(4)
   })
+
+  it('groups links into semantic sections and omits empty sections when hidden', () => {
+    const { rerender } = render(<Sidebar active="dashboard" onNavigate={() => {}} developer={false} />)
+
+    for (const heading of ['Resumen', 'Biblioteca', 'Actividad', 'Herramientas', 'Sistema']) {
+      expect(screen.getByText(heading)).toBeInTheDocument()
+    }
+
+    rerender(
+      <Sidebar
+        active="dashboard"
+        onNavigate={() => {}}
+        developer={false}
+        hidden={['peliculas', 'series', 'estrenos', 'seguimiento']}
+      />,
+    )
+    expect(screen.queryByText('Biblioteca')).not.toBeInTheDocument()
+    expect(screen.getByText('Actividad')).toBeInTheDocument()
+    expect(screen.getByText('Descargas')).toBeInTheDocument()
+  })
 })
