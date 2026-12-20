@@ -147,6 +147,14 @@ describe('ActivityTable · toolbar and footer (S3/S4)', () => {
     expect(screen.getByText(`Actualizado ${stamp}`)).toBeInTheDocument()
   })
 
+  it('shows "Sin sincronizar" when no real timestamp is available', () => {
+    renderTable([], { updatedAt: null })
+    expect(screen.getByText('Sin sincronizar')).toBeInTheDocument()
+
+    renderTable([], { updatedAt: 0 })
+    expect(screen.getAllByText('Sin sincronizar')).toHaveLength(2)
+  })
+
   it('routes every row to Seguimiento through its action', () => {
     const { onOpenSeguimiento } = renderTable([operation])
 

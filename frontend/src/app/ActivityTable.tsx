@@ -4,8 +4,8 @@ import { formatBytes } from '../shared/utils/text.ts'
 
 interface ActivityTableProps {
   items: ActivityItem[]
-  /** Seconds since epoch — the backend's response stamp. */
-  updatedAt: number
+  /** Seconds since epoch — the backend's response stamp, or null before the first sync. */
+  updatedAt: number | null
   onRefresh: () => void
   onOpenSeguimiento: () => void
   /** B-12: in-flight refresh guard. While true the refresh button shows
@@ -159,7 +159,11 @@ export function ActivityTable({
 
       <div className="act-footer">
         <span>{`Mostrando ${shown.length} transferencias recientes`}</span>
-        <span className="act-stamp">{`Actualizado ${new Date(updatedAt * 1000).toLocaleTimeString()}`}</span>
+        <span className="act-stamp">
+          {updatedAt !== null && updatedAt > 0
+            ? `Actualizado ${new Date(updatedAt * 1000).toLocaleTimeString()}`
+            : 'Sin sincronizar'}
+        </span>
       </div>
     </section>
   )
