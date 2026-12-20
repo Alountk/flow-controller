@@ -1488,6 +1488,8 @@ def test_own_grabs_grabbed_at_index_is_used_for_window_queries(tmp_path):
 
 def test_sqlite_history_uses_explicit_select_columns():
     from pathlib import Path
+    from infrastructure import history_indexers
 
-    source = Path(history.__file__).read_text(encoding="utf-8")
-    assert "SELECT *" not in source
+    for module in (history, history_indexers):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert "SELECT *" not in source
