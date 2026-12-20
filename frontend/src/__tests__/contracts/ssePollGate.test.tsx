@@ -489,6 +489,17 @@ describe('SSE gates the ambient polls (B2)', () => {
     await waitFor(() => expect(intervalFor(client, ['actions'])).toBe(60000))
   })
 
+  it('does not fetch /api/actions while on the dashboard', async () => {
+    const fetchSpy = stubAppFetch()
+    vi.stubGlobal('EventSource', MockEventSource)
+    window.history.pushState(null, '', '/dashboard')
+    const client = makeClient()
+    await mountApp(client)
+
+    const calledActions = fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/actions'))
+    expect(calledActions).toBe(false)
+  })
+
   it('keeps 5000/15000 when the stream never reports open', async () => {
     stubAppFetch()
     vi.stubGlobal('EventSource', MockEventSource)

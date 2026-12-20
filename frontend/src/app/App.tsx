@@ -207,7 +207,7 @@ function App() {
     queryKey: ['actions'],
     queryFn: () => fetchJson('/api/actions'),
     refetchInterval: 60000,
-    enabled: authenticated,
+    enabled: authenticated && page === 'seguimiento',
   })
 
   // Dashboard-only readers (Stitch 01): the downloads snapshot feeds the
