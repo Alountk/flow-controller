@@ -23,7 +23,12 @@ import threading
 import time
 from pathlib import Path
 
-from infrastructure import history_indexers, history_movie_classes, history_own_grabs
+from infrastructure import (
+    history_auto_copy,
+    history_indexers,
+    history_movie_classes,
+    history_own_grabs,
+)
 
 log = logging.getLogger("flow-controller")
 
@@ -274,7 +279,6 @@ _COLUMNS = (
     "files_total", "files_done", "created_at", "started_at", "finished_at",
 )
 _OPERATIONS_SELECT = ", ".join(_COLUMNS)
-_AUTO_COPY_LOG_SELECT = "id, key, source, title, decision, reason, at"
 
 _conn: sqlite3.Connection | None = None
 _lock = threading.RLock()
@@ -456,7 +460,7 @@ def get_operation(op_id: str) -> dict | None:
 #: Before this, `is_auto_copy_handled` returned True for ANY row. The driver
 #: (T6) needs the distinction, so the semantics were corrected here. The driver
 #: owns the labels it writes for the other two outcomes.
-DECISION_ACTIONED = "copy"
+DECISION_ACTIONED = history_auto_copy.DECISION_ACTIONED
 
 
 def mark_auto_copy(
@@ -473,27 +477,9 @@ def mark_auto_copy(
     proposal made under safe mode (`DECISION_PROPOSED`) or a failed dispatch
     (`DECISION_FAILED`); only the first counts as handled when read back.
     """
-    if not key:
-        return
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO auto_copy_handled "
-                "(key, source, title, decision, reason, handled_at) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET "
-                "    source=excluded.source, "
-                "    title=COALESCE(excluded.title, auto_copy_handled.title), "
-                "    decision=excluded.decision, "
-                "    reason=COALESCE(excluded.reason, auto_copy_handled.reason), "
-                "    handled_at=excluded.handled_at",
-                (key, source, title, decision, reason, time.time()),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not mark auto-copy %s: %s", key, exc)
+    history_auto_copy.mark(
+        _conn, _lock, key, source=source, title=title, decision=decision, reason=reason
+    )
 
 
 def is_auto_copy_handled(key: str) -> bool:
@@ -508,20 +494,7 @@ def is_auto_copy_handled(key: str) -> bool:
     handled", whose worst case is a repeated copy. Reporting True would silently
     skip a copy that is actually due.
     """
-    if not key:
-        return False
-    with _lock:
-        if _conn is None:
-            return False
-        try:
-            row = _conn.execute(
-                "SELECT 1 FROM auto_copy_handled WHERE key = ? AND decision = ?",
-                (key, DECISION_ACTIONED),
-            ).fetchone()
-            return row is not None
-        except sqlite3.Error as exc:
-            log.warning("Could not read auto-copy marker %s: %s", key, exc)
-            return False
+    return history_auto_copy.is_handled(_conn, _lock, key)
 
 
 # ── Own-grab registry (T5) ───────────────────────────────────────────────────
@@ -693,31 +666,7 @@ def note_auto_copy_seen(
     window just started", so the caller waits instead of acting — the safe
     direction, because acting on a missing reference would race the arr (D2).
     """
-    when = time.time() if seen_at is None else seen_at
-    if not key:
-        return when
-    with _lock:
-        if _conn is None:
-            return when
-        try:
-            row = _conn.execute(
-                "INSERT INTO auto_copy_seen (key, stage, first_seen_at) "
-                "VALUES (?, ?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET "
-                "    first_seen_at = CASE "
-                "        WHEN auto_copy_seen.stage = excluded.stage "
-                "        THEN auto_copy_seen.first_seen_at "
-                "        ELSE excluded.first_seen_at "
-                "    END, "
-                "    stage = excluded.stage "
-                "RETURNING first_seen_at",
-                (key, stage, when),
-            ).fetchone()
-            _conn.commit()
-            return float(row[0])
-        except sqlite3.Error as exc:
-            log.warning("Could not note auto-copy first seen %s: %s", key, exc)
-            return when
+    return history_auto_copy.note_seen(_conn, _lock, key, stage, seen_at=seen_at)
 
 
 # ── Decision-transition log (T7) ─────────────────────────────────────────────
@@ -739,18 +688,7 @@ def latest_auto_copy_decisions() -> dict[str, str]:
     every candidate as new, and because the writer is a no-op too, nothing is
     silently lost by the missing map.
     """
-    with _lock:
-        if _conn is None:
-            return {}
-        try:
-            rows = _conn.execute(
-                "SELECT key, decision FROM auto_copy_log "
-                "WHERE id IN (SELECT MAX(id) FROM auto_copy_log GROUP BY key)"
-            ).fetchall()
-            return {row["key"]: row["decision"] for row in rows}
-        except sqlite3.Error as exc:
-            log.warning("Could not read last auto-copy decisions: %s", exc)
-            return {}
+    return history_auto_copy.latest_decisions(_conn, _lock)
 
 
 def log_auto_copy_decision(
@@ -774,27 +712,9 @@ def log_auto_copy_decision(
     the sweep's batched read uses — while the writer keeps its own check so its
     contract holds for any caller.
     """
-    if not key:
-        return
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO auto_copy_log (key, source, title, decision, reason, at) "
-                "SELECT ?, ?, ?, ?, ?, ? "
-                "WHERE NOT EXISTS ("
-                "    SELECT 1 FROM ("
-                "        SELECT key, decision FROM auto_copy_log "
-                "        WHERE id IN (SELECT MAX(id) FROM auto_copy_log GROUP BY key)"
-                "    ) AS latest "
-                "    WHERE latest.key = ? AND latest.decision = ?"
-                ")",
-                (key, source, title, decision, reason, time.time(), key, decision),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not log auto-copy decision %s: %s", key, exc)
+    history_auto_copy.log_decision(
+        _conn, _lock, key, source=source, title=title, decision=decision, reason=reason
+    )
 
 
 def recent_auto_copy_log(limit: int = 20) -> list[dict]:
@@ -805,19 +725,7 @@ def recent_auto_copy_log(limit: int = 20) -> list[dict]:
     to ``[]`` when the store is unavailable; the endpoint reports that honestly
     instead of turning it into a 500.
     """
-    limit = max(1, min(int(limit), 200))
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                f"SELECT {_AUTO_COPY_LOG_SELECT} FROM auto_copy_log ORDER BY at DESC, id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read auto-copy log: %s", exc)
-            return []
+    return history_auto_copy.recent_log(_conn, _lock, limit)
 
 
 def store_available() -> bool:
