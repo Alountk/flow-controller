@@ -1,0 +1,385 @@
+/* ---- Series tree (stitch-series-tree, S2) ---- */
+/* The left list of the Series section is a tree now: each series node is a
+   compact row beside its disclosure caret, and its lazily loaded episodes sit
+   under it in an indented column. New selectors only — the flat node (S2:
+   "the tree wins") lives in its own block at the END of this file. */
+.st-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.st-node {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.st-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* The row takes the rest of the head line. Placed after the card rule so it
+   wins the flex sizing by order. (The flat-node block at the end of this file
+   supersedes the card's border, radius and padding for tree rows.) */
+.st-head .sec-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The disclosure: a small square beside the row, never inside it. */
+.st-caret {
+  width: 22px;
+  height: 22px;
+  /* Centers on the node's first line (the flat node wears 10px padding). */
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.st-caret[aria-expanded='true'] {
+  transform: rotate(90deg);
+}
+
+/* The episodes block: indented under its series behind a hairline. */
+.st-children {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 11px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+  min-width: 0;
+}
+
+.st-season-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-top: 4px;
+}
+
+.st-season-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.st-season-counts {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* One episode: code · name · pill · date · quality · path, wrapping when the
+   column is narrow. */
+.st-ep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elev);
+  min-width: 0;
+}
+
+.st-ep-code {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.st-ep-name {
+  font-size: 12.5px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.st-ep-date {
+  font-size: 11px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.st-ep-qual {
+  font-size: 11px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.st-ep-path {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ---- Flat series node (stitch-series-tree, S2: "the tree wins") --------
+ * The PR #200 cards leave the Series view: inside the tree the row sheds its
+ * card frame, fill and radius and reads as the prototype's summary line
+ * (13.5px title; the poster box and the path are gone — both live in the
+ * detail panel). Movies and every other section keep the card rules above
+ * untouched: these selectors win by specificity (.sec-master .st-tree …),
+ * never by fighting the order of the rules above. The selected node keeps
+ * its accent frame — master–detail stays visible — with the padding
+ * compensated so the node never jumps. */
+.sec-master .st-tree .sec-row {
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 10px;
+}
+
+/* The base is transparent now, so the card's hover fill needs its own
+   tree-scoped twin or hovering a node reads dead. */
+.sec-master .st-tree .sec-row:hover {
+  background: var(--bg-elev-2);
+}
+
+/* AFTER the base on purpose: the accent frame is the only border the flat
+   node ever wears. 2px border + 8px padding = the base's 10px inset, so
+   selecting never moves the node's content. */
+.sec-master .st-tree .sec-row[aria-current='true'] {
+  border: 2px solid var(--accent);
+  padding: 8px;
+}
+
+/* The prototype's summary line: smaller than the card headline (which the
+   rule far above keeps at 18px for movies). */
+.sec-master .st-tree .sec-row-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* S2 (ffprobe-masivo T4): measured below-1080 marker, never a guess. */
+.sec-quality-chip {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-md);
+  background: rgba(214, 122, 46, 0.16);
+  color: var(--warn);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* S4 (ffprobe-masivo T5): the library sweep lives above the file sections. */
+.sec-probe-library {
+  margin-bottom: 0.75rem;
+}
+
+.sec-probe-library-progress {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+/* S7 («buscador-tabla» T7): the movie list as L2 poster rows. */
+.sec-movie-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sec-movie-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 72px;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.sec-movie-row:hover {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.sec-movie-row.is-selected {
+  border-left-color: var(--accent);
+  background: rgba(99, 102, 241, 0.14);
+}
+
+.sec-movie-poster {
+  width: 40px;
+  height: 60px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: rgba(148, 163, 184, 0.18);
+}
+
+.sec-movie-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sec-movie-title {
+  font-weight: 600;
+}
+
+.sec-movie-sub {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.sec-movie-path {
+  font-size: 0.7rem;
+  font-family: var(--mono);
+  opacity: 0.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sec-movie-side {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.sec-movie-dest {
+  font-size: 0.7rem;
+  opacity: 0.6;
+}
+
+/* T4/V1: the detail header holds its place while the tab content scrolls. */
+.sec-detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: inherit;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.sec-detail-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.sec-dtab.is-active {
+  border-bottom: 2px solid var(--accent);
+}
+
+/* S1/S3/S4 («detalle-pantalla»): the V2 shape — the list owns the page and the
+   detail REPLACES it, with an explicit way back. V1 keeps .sec-split. */
+.sec-page {
+  display: block;
+  width: 100%;
+}
+
+/* The pager rides the scrollport's bottom edge, so the shell's own bottom
+   padding is the only thing that would leave it floating above it. */
+.content:has(.sec-page) {
+  padding-bottom: 0;
+}
+
+.sec-detail-page {
+  position: relative;
+  /* The split's sticky offset must not survive here: `top` shifts a relative
+     box without moving the flow, so the detail would paint over whatever
+     comes after it. */
+  top: auto;
+  overflow: visible;
+  width: 100%;
+}
+
+/* Page mode is not a split: the design frames the rows, not the two panes, so
+   the screen must not wrap the whole page in a second card. */
+.sec-page > .sec-master,
+.sec-page > .sec-detail-page {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.sec-detail-close {
+  width: 2rem;
+  height: 2rem;
+  line-height: 1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+/* Top-right of the sticky head: it must live INSIDE the sticky block, whose
+   z-index would otherwise paint over a button anchored to the section. */
+.sec-detail-actions {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sec-detail-close:hover {
+  background: rgba(148, 163, 184, 0.18);
+}
+
+/* The row's explicit way into the detail (S3). */
+.sec-movie-open {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.15rem 0.35rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.sec-movie-open:hover {
+  opacity: 1;
+}
+
+/* Head + tabs ride together as one opaque block: sticky on the head alone left
+   it transparent (rows showed through) and the tabs scrolling away. */
+.sec-detail-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+}
+
+.sec-detail-sticky .sec-detail-head {
+  position: static;
+  background: transparent;
+  /* Room for the actions block pinned top-right. */
+  padding-right: 8.5rem;
+}

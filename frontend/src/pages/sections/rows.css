@@ -1,0 +1,464 @@
+/* ---- Pane rows in the master column (PR 2 → restyled in PR 5) -------------
+ * The list column holds MediaPane's own rows. PR 5 gives the SECTION variant
+ * the chosen prototype's dense shape (peliculas-02 / series-04): a 34×48
+ * CSS-drawn mini-poster with the title's initials — never an external image —
+ * title and year, a status pill, a quality chip, the path, and the selection
+ * as a left bar. Every selector here is scoped under `.sec-master`, and
+ * every action the row had stays on the row.
+ */
+
+/* The rows run edge to edge like the prototype's list; the toolbar and the
+   pane's own states (loading, error, empty) keep their breathing room. */
+.sec-master .wanted {
+  padding: 0;
+}
+
+.sec-master .wanted .wanted-actions {
+  margin-bottom: 10px;
+  padding: 12px 14px 0;
+}
+
+/* No Faltantes/Todas buttons here (the sub-view tabs are the filter): the
+   filter pill collapses to the plain search field. */
+.sec-master .wanted-filter {
+  flex: 1;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.sec-master .wanted-search {
+  width: 100%;
+  margin-left: 0;
+}
+
+/* Dense list, not a card grid: one row after another, hairline separated. */
+.sec-master .wanted-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sec-master .wanted-list {
+  gap: 0;
+}
+
+/* One row: mini-poster · body · actions. Two classes on purpose — `sec-row`
+   carries the shape, `wanted-card`/`wanted-row` is what every existing query
+   and the pane's own styles key on.
+
+   Flex + wrap, not the prototype's two-column grid: that prototype has NO
+   actions column (all action lives in the panel), but these rows keep their
+   buttons (PR 5). Inlined at one line, the buttons' ~194px track left the
+   body 69.7px while year + pill + gaps alone demand 104.2px — and because
+   `.sec-row-name` is `overflow: hidden`, its automatic minimum (min-width:
+   auto) collapses to 0, so the title clamped to a ZERO-width box at 1280px
+   (visible as a missing title, "hidden" to Playwright). Wrapping lets the
+   actions take their own line when they cannot share one; the title keeps
+   the space the prototype gives it, ellipsis included. Single line is
+   preserved whenever there is room (body basis ≥ 220px ⇒ ≥ 116px of title
+   box beyond the 104.2px the year and pill need). */
+.sec-master .sec-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elev);
+  align-items: center;
+}
+
+.sec-master .sec-row:hover {
+  background: var(--bg-elev-2);
+}
+
+/* Mini-poster: a CSS gradient tinted per title + its initials. The row's
+   real poster, when the data carries one, layers ON TOP of these initials
+   (below) — they stay in the DOM as the load/error fallback, so the box is
+   never blank. `relative` anchors that overlay to the box. */
+.sec-row-poster {
+  position: relative;
+  width: 64px;
+  height: 96px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.88);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+/* The poster itself, drawn over the initials: cover so a portrait image fills
+   the 34×48 box without distortion. Removed on error (MediaPane) — the
+   initials underneath are the fallback, never an empty box. Lazy on purpose:
+   these lists paginate, and a page of 50 posters is 50 requests. */
+.sec-row-poster-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+
+.sec-row-body {
+  min-width: 0;
+  /* The basis is the row's promise to the title: the top line needs ~104px
+     (year + pill + gaps) before a single letter fits, so with 220px the body
+     claims a readable title box whenever it shares a line, and pushes the
+     actions to their own line when sharing would starve the title. */
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sec-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sec-row-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The ellipsis pair: shrink under pressure (never below 0 — the wrap
+     above guarantees the box it shrinks inside), and fill spare width so a
+     long title truncates instead of overflowing the row. */
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sec-row-year {
+  font-size: 13px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.sec-row-state {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.sec-row-bottom {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  /* Design-03: the filete over the footer row. */
+  border-top: 1px solid var(--bg);
+  padding-top: 6px;
+  margin-top: 2px;
+}
+
+/* Design-03: the director line under the title — rendered only when the
+   payload carried a director (SectionRow renders nothing otherwise). */
+.sec-row-dir {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+
+/* Design-03: on-disk size pinned to the right of the footer row, mono like
+   every other byte count the rows show. */
+.sec-row-size {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* The status pill — the prototype's `pill` shape, labelled only with what
+   the row's own data can back. */
+.sec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.sec-pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sec-pill-ok {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+}
+
+.sec-pill-warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+.sec-pill-bad {
+  color: var(--bad-text);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+}
+
+/* "Colocado" (S4): a factual state, never coloured like a verdict. */
+.sec-pill-neutral {
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--text-dim) 12%, transparent);
+  border-color: color-mix(in srgb, var(--text-dim) 35%, transparent);
+}
+
+/* The quality chip: the file's own quality name, or nothing — never a guess. */
+.sec-q-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sec-row-path {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+
+.sec-row-ep {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.sec-row-ep-title,
+.sec-row-date,
+.sec-row-ep-count {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* The series completeness verdict: a DERIVED line under the episodes count,
+   drawn only when the payload's own counts back it (no total → no line).
+   The body is a column, so this span lands on its own line by construction. */
+.sec-row-complete {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.sec-row-complete-ok {
+  color: var(--ok);
+}
+
+.sec-row-complete-warn {
+  color: var(--warn);
+}
+
+/* Every action the row had stays ON the row — same buttons, same labels.
+   margin-left: auto keeps them right-aligned on their line — alone on it when
+   the row wrapped, beside the body when it did not. */
+.sec-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.sec-row .wanted-grabbed {
+  flex-shrink: 0;
+}
+
+/* Selectable rows: a pointer cursor, and a focus ring for keyboard users. */
+.sec-master .sec-row.is-selectable {
+  cursor: pointer;
+}
+
+.sec-master .sec-row.is-selectable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The selection is the prototype's left bar ON TOP of the row: the pill and
+   the grab mark keep saying what the row is, the bar says "this one". */
+.sec-master .sec-row[aria-current='true'] {
+  background: var(--bg-elev);
+  border: 2px solid var(--accent);
+  /* The frame grows 1px: the padding shrinks so the card never jumps. */
+  padding: 11px;
+}
+
+/* ---- Calendar in the master column (PR 3) ---------------------------------
+ * For Estrenos the calendar IS the list, so it takes the same inner space the
+ * pane's rows take. Its own header was sized for a full page: in the narrower
+ * column the title shrinks and the range wraps instead of overflowing.
+ */
+
+.sec-master .calendar {
+  padding: 12px 14px;
+}
+
+.sec-master .calendar-header h2 {
+  font-size: 15px;
+}
+
+.sec-master .calendar-range {
+  white-space: normal;
+}
+
+/* ---- Calidad in the master column (PR 4) ----------------------------------
+ * The sub-view is a filterable table: a chip row picks the class (4K, 3D,
+ * en biblioteca, desconocida), the table lists every title of that class with
+ * the facts the class was read from — quality, path, and which routing folder
+ * holds it. Rows are selectable like the pane's rows.
+ */
+
+.sec-calidad {
+  padding: 12px 14px;
+}
+
+.sec-class-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+/* Same pill language as `.sec-q-chip`, but interactive: a filter, not a
+   disabled display chip in the action panel. */
+.sec-class-chip {
+  appearance: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.sec-class-chip:hover {
+  color: var(--text);
+}
+
+.sec-class-chip.is-active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+}
+
+.sec-class-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The honest note: where the class comes from, per section. */
+.sec-q-note {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+/* Column widths for the six Calidad columns (table-layout: fixed reads them
+   from the first row). Ruta and Título need room; Año does not. */
+.sec-q-table th:nth-child(1) { width: 24%; }
+.sec-q-table th:nth-child(2) { width: 8%; }
+.sec-q-table th:nth-child(3) { width: 14%; }
+.sec-q-table th:nth-child(4) { width: 14%; }
+.sec-q-table th:nth-child(5) { width: 27%; }
+.sec-q-table th:nth-child(6) { width: 13%; }
+
+.sec-q-table td {
+  padding: 8px 14px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.sec-q-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* A path stays readable but dimmer than the title it belongs to. */
+.sec-q-table .sec-q-path {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* The class chip inside a row: a label, not a button (the buttons above are
+   the filter). */
+.sec-class-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* Selectable rows: same wiring as the pane's — pointer, focus ring, and a
+   selection highlight that keeps the row's text readable. */
+.sec-q-row {
+  cursor: pointer;
+}
+
+.sec-q-row:hover td {
+  background: var(--bg-elev-2);
+}
+
+.sec-q-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sec-q-row[aria-current='true'] td {
+  background: var(--accent-soft);
+}
+
+.sec-q-row[aria-current='true'] td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+

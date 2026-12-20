@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { readCssBundle } from './readCssBundle.ts'
 
 // Contract tests for handoff brief 3 — dark-mode contrast polish (T1–T4).
 // Vitest runs from the frontend package root (cwd); jsdom rewrites
@@ -44,7 +45,7 @@ function hasDecl(body: string, prop: string, value: string): boolean {
 }
 
 function readCss(relPath: string): string {
-  return stripComments(readFileSync(`src/${relPath}`, 'utf8'))
+  return stripComments(readCssBundle(`src/${relPath}`))
 }
 
 /** Body of the `:root` rule inside the first matching @media block. */

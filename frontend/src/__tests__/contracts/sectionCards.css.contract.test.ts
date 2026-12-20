@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readCssBundle } from './readCssBundle.ts'
 
 // Vitest runs from the frontend package root (cwd); jsdom rewrites
 // import.meta.url to a non-file URL, so resolve the real file via cwd.
-const css = readFileSync('src/pages/Sections.css', 'utf8')
+const css = readCssBundle('src/pages/Sections.css')
 
 /** Drop comments so commented-out CSS cannot satisfy the contract. */
 function stripComments(source: string): string {
