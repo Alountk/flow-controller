@@ -132,6 +132,22 @@ describe('ActivityTable · toolbar and footer (S3/S4)', () => {
     expect(screen.getByText('Sin coincidencias')).toBeInTheDocument()
   })
 
+  it('keeps distinct rows stable when kind and timestamp match across filter resets', () => {
+    const first: ActivityItem = { ...operation, name: 'Alpha.mkv' }
+    const second: ActivityItem = { ...operation, name: 'Beta.mkv' }
+    renderTable([first, second])
+
+    const input = screen.getByLabelText('Filtrar actividad')
+    fireEvent.change(input, { target: { value: 'beta' } })
+    expect(rows()).toHaveLength(1)
+    expect(within(rows()[0]).getByText('Beta.mkv')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: '' } })
+    expect(rows()).toHaveLength(2)
+    expect(within(rows()[0]).getByText('Alpha.mkv')).toBeInTheDocument()
+    expect(within(rows()[1]).getByText('Beta.mkv')).toBeInTheDocument()
+  })
+
   it('refreshes on demand through the caller', () => {
     const { onRefresh } = renderTable([operation])
 
