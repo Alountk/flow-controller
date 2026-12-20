@@ -11,6 +11,7 @@ import {
   getTask,
   searchTaskSubtitles,
   alternativeLookup,
+  lookupIndexerMovie,
 } from '../shared/api/mixer.ts'
 import type {
   ProbeResult,
@@ -27,28 +28,12 @@ import type {
 import { fetchRoots } from '../shared/api/files.ts'
 import { formatSize } from '../shared/hooks/useFilesNavigator.ts'
 import { FileExplorer } from '../shared/ui/FileExplorer.tsx'
-import { apiFetch } from '../shared/api/auth.ts'
 import { toast } from '../shared/utils/toast.ts'
 import { ReleaseSearchModal, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
 import { AlternativeModal } from '../features/alternative/AlternativeModal.tsx'
 import type { MixerLookupResponse } from '../shared/types.ts'
 import './MediaMixer.css'
 import '../shared/ui/atoms.css'
-
-/** S7 — the lookup behind «Buscar en el indexador»: the backend parses the
- *  title from the filename and answers with the in-library movie, if any. */
-async function lookupIndexerMovie(filename: string): Promise<MixerLookupResponse> {
-  const res = await apiFetch('/api/mixer/lookup', {
-    method: 'POST',
-    body: JSON.stringify({ filename }),
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as Record<string, unknown>
-    const msg = (typeof body.detail === 'string' ? body.detail : null) || `HTTP ${res.status}`
-    throw new Error(msg)
-  }
-  return res.json() as Promise<MixerLookupResponse>
-}
 
 /* ── Helpers ───────────────────────────────────────────────────────────────── */
 
