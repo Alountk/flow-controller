@@ -6,6 +6,7 @@ describe('Topbar', () => {
   it('renders the title and the live indicator', () => {
     render(<Topbar title="Dashboard" loading={false} lastUpdated={null} />)
 
+    expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.getByText('Dashboard')).toBeInTheDocument()
     expect(screen.getByText('En vivo')).toBeInTheDocument()
   })

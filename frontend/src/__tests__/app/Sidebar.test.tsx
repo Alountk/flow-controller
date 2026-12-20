@@ -60,8 +60,11 @@ describe('Sidebar', () => {
   it('marks the active page link', () => {
     const { container } = render(<Sidebar active="mixer" onNavigate={() => {}} developer={false} />)
 
+    expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument()
     const active = container.querySelector('.sb-link.active')
     expect(active).toHaveTextContent('Media Mixer')
+    expect(active).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Dashboard').closest('a')).not.toHaveAttribute('aria-current')
   })
 
   it('hides the developer section by default', () => {

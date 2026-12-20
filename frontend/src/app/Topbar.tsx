@@ -15,7 +15,7 @@ interface Props {
 
 export function Topbar({ title, subtitle, loading, lastUpdated, right, onOpenMenu, menuOpen = false }: Props) {
   return (
-    <div className="topbar">
+    <header className="topbar">
       <div className="topbar-start">
         {onOpenMenu && (
           <button
@@ -45,6 +45,6 @@ export function Topbar({ title, subtitle, loading, lastUpdated, right, onOpenMen
         )}
         {right}
       </div>
-    </div>
+    </header>
   )
 }
