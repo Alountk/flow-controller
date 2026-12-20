@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS own_grabs (
     client_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_own_grabs_title ON own_grabs (source, movie_id, episode_id);
+CREATE INDEX IF NOT EXISTS idx_own_grabs_grabbed_at ON own_grabs (grabbed_at DESC);
 -- v4: the "first time we saw this candidate in this condition" reference. Same
 -- migration discipline as v2/v3: `CREATE TABLE IF NOT EXISTS` inside the script
 -- `init_db` runs on every start, so a real v3 file gains the table with no ALTER
