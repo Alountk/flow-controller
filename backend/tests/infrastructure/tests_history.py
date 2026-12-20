@@ -1484,3 +1484,10 @@ def test_own_grabs_grabbed_at_index_is_used_for_window_queries(tmp_path):
         conn.close()
     assert "idx_own_grabs_grabbed_at" in indexes
     assert "idx_own_grabs_grabbed_at" in plan
+
+
+def test_sqlite_history_uses_explicit_select_columns():
+    from pathlib import Path
+
+    source = Path(history.__file__).read_text(encoding="utf-8")
+    assert "SELECT *" not in source
