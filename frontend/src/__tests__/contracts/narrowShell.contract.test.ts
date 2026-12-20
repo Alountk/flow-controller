@@ -92,6 +92,13 @@ describe('armazón por debajo de 768px', () => {
     expect(rule(narrow, '.topbar-menu')).toMatch(/display:\s*inline-flex/)
     expect(rule(narrow, '.sidebar-backdrop')).toMatch(/display:\s*block/)
     expect(rule(narrow, '.sidebar.open')).toMatch(/display:\s*flex/)
+    expect(rule(narrow, '.sidebar.open')).toMatch(/height:\s*100dvh/)
     expect(rule(narrow, '.sidebar.open .sb-close')).toMatch(/display:\s*inline-flex/)
+  })
+
+  it('usa 100dvh en el layout y no declara grid-template-columns muerto en flex', () => {
+    const narrow = mediaBlock(globalCss, 768)
+    expect(rule(globalCss, '.layout')).toMatch(/height:\s*100dvh/)
+    expect(rule(narrow, '.layout')).not.toMatch(/grid-template-columns/)
   })
 })

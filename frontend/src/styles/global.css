@@ -131,10 +131,12 @@ body {
   color: var(--text);
   font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* Inline glyphs sit on the text baseline, next to a label. */
@@ -164,6 +166,7 @@ body {
 .layout {
   display: flex;
   height: 100vh;
+  height: 100dvh;
 }
 
 .main {
@@ -201,10 +204,6 @@ body {
 /* ── Mobile responsive ─────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
-
   .sidebar {
     display: none;
   }
@@ -240,6 +239,7 @@ body {
     left: 0;
     width: 240px;
     height: 100vh;
+    height: 100dvh;
     z-index: 1000;
     background: var(--bg-elev);
     border-right: 1px solid var(--border);
