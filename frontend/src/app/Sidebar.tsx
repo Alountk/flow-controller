@@ -17,19 +17,45 @@ interface NavItem {
   icon: IconName
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-  { key: 'peliculas', label: 'Películas', icon: 'movie' },
-  { key: 'series', label: 'Series', icon: 'tv' },
-  { key: 'estrenos', label: 'Estrenos', icon: 'calendar_month' },
-  { key: 'seguimiento', label: 'Seguimiento', icon: 'notifications' },
-  { key: 'descargas', label: 'Descargas', icon: 'download' },
-  { key: 'disk', label: 'Disco', icon: 'hard_drive' },
-  { key: 'files', label: 'Archivos', icon: 'folder' },
-  { key: 'renombrar', label: 'Renombrar', icon: 'label' },
-  { key: 'duplicados', label: 'Duplicados', icon: 'difference' },
-  { key: 'mixer', label: 'Media Mixer', icon: 'tune' },
-  { key: 'config', label: 'Configuración', icon: 'settings' },
+interface NavSection {
+  title: string
+  items: NavItem[]
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: 'Resumen',
+    items: [{ key: 'dashboard', label: 'Dashboard', icon: 'dashboard' }],
+  },
+  {
+    title: 'Biblioteca',
+    items: [
+      { key: 'peliculas', label: 'Películas', icon: 'movie' },
+      { key: 'series', label: 'Series', icon: 'tv' },
+      { key: 'estrenos', label: 'Estrenos', icon: 'calendar_month' },
+    ],
+  },
+  {
+    title: 'Actividad',
+    items: [
+      { key: 'seguimiento', label: 'Seguimiento', icon: 'notifications' },
+      { key: 'descargas', label: 'Descargas', icon: 'download' },
+    ],
+  },
+  {
+    title: 'Herramientas',
+    items: [
+      { key: 'disk', label: 'Disco', icon: 'hard_drive' },
+      { key: 'files', label: 'Archivos', icon: 'folder' },
+      { key: 'renombrar', label: 'Renombrar', icon: 'label' },
+      { key: 'duplicados', label: 'Duplicados', icon: 'difference' },
+      { key: 'mixer', label: 'Media Mixer', icon: 'tune' },
+    ],
+  },
+  {
+    title: 'Sistema',
+    items: [{ key: 'config', label: 'Configuración', icon: 'settings' }],
+  },
 ]
 
 const NAV_SYSTEM: NavItem[] = [
@@ -67,7 +93,12 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
-  const visibleItems = NAV_ITEMS.filter((item) => !hidden.includes(item.key))
+  const visibleSections = NAV_SECTIONS
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !hidden.includes(item.key)),
+    }))
+    .filter((section) => section.items.length > 0)
   function handleNavClick(page: Page) {
     onNavigate(page)
     onClose?.()
@@ -98,21 +129,25 @@ export function Sidebar({
         </div>
 
         <nav className="sb-nav">
-          <div className="sb-section">Principal</div>
-          {visibleItems.map((item) => (
-            <a
-              key={item.key}
-              href={PAGE_PATHS[item.key]}
-              className={`sb-link ${active === item.key ? 'active' : ''}`}
-              onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
-            >
-              <Icon name={item.icon} size={20} className="sb-icon" />
-              {item.label}
-            </a>
+          {visibleSections.map((section) => (
+            <div key={section.title} className="sb-group">
+              <div className="sb-section">{section.title}</div>
+              {section.items.map((item) => (
+                <a
+                  key={item.key}
+                  href={PAGE_PATHS[item.key]}
+                  className={`sb-link ${active === item.key ? 'active' : ''}`}
+                  onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
+                >
+                  <Icon name={item.icon} size={20} className="sb-icon" />
+                  {item.label}
+                </a>
+              ))}
+            </div>
           ))}
 
           {developer && (
-            <>
+            <div className="sb-group">
               <div className="sb-section">Desarrollo</div>
               {NAV_SYSTEM.map((item) => (
                 <a
@@ -125,7 +160,7 @@ export function Sidebar({
                   {item.label}
                 </a>
               ))}
-            </>
+            </div>
           )}
         </nav>
 

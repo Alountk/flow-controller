@@ -82,12 +82,22 @@
   gap: 2px;
 }
 
+.sb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-group:first-child .sb-section {
+  padding-top: 4px;
+}
+
 .sb-section {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-dim2);
-  padding: 16px 10px 6px;
+  padding: 14px 10px 6px;
   font-weight: 600;
 }
 
