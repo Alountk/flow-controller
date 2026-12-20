@@ -109,7 +109,7 @@ export function Sidebar({
       {open && onClose && (
         <div className="sidebar-backdrop" aria-hidden="true" onClick={onClose} />
       )}
-      <aside className={open ? 'sidebar open' : 'sidebar'}>
+      <aside className={open ? 'sidebar open' : 'sidebar'} aria-label="Menú lateral">
         <div className="sb-header">
           <div className="sb-header-text">
             <div className="sb-brand">Flow<span>Controller</span></div>
@@ -128,7 +128,7 @@ export function Sidebar({
           )}
         </div>
 
-        <nav className="sb-nav">
+        <nav className="sb-nav" aria-label="Navegación principal">
           {visibleSections.map((section) => (
             <div key={section.title} className="sb-group">
               <div className="sb-section">{section.title}</div>
@@ -137,6 +137,7 @@ export function Sidebar({
                   key={item.key}
                   href={PAGE_PATHS[item.key]}
                   className={`sb-link ${active === item.key ? 'active' : ''}`}
+                  aria-current={active === item.key ? 'page' : undefined}
                   onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
                 >
                   <Icon name={item.icon} size={20} className="sb-icon" />
@@ -154,6 +155,7 @@ export function Sidebar({
                   key={item.key}
                   href={PAGE_PATHS[item.key]}
                   className={`sb-link ${active === item.key ? 'active' : ''}`}
+                  aria-current={active === item.key ? 'page' : undefined}
                   onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
                 >
                   <Icon name={item.icon} size={20} className="sb-icon" />
