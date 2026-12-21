@@ -29,6 +29,7 @@ from infrastructure import (
     history_operations,
     history_own_grabs,
     history_probes,
+    history_renames,
 )
 
 log = logging.getLogger("flow-controller")
@@ -858,18 +859,7 @@ def record_rename(
     no está, se avisa en el log y la operación sigue; el renombrado del disco ya
     ocurrió y no se deshace por no poder anotarlo.
     """
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO rename_log (src, dst, movie_id, origin, renamed_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (src, dst, movie_id, origin, time.time()),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not record rename (%s -> %s): %s", src, dst, exc)
+    history_renames.record(_conn, _lock, src, dst, movie_id=movie_id, origin=origin)
 
 
 def recent_renames(limit: int = 200) -> list[dict]:
@@ -878,29 +868,7 @@ def recent_renames(limit: int = 200) -> list[dict]:
     `exists` se mira aquí y no en la ruta: la vista tiene que decir que el
     destino ya no está en vez de ofrecer abrir una carpeta que no existe (S7).
     """
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                "SELECT src, dst, movie_id, origin, renamed_at FROM rename_log "
-                "ORDER BY renamed_at DESC, id DESC LIMIT ?",
-                (int(limit),),
-            ).fetchall()
-        except sqlite3.Error as exc:
-            log.warning("Could not read rename log: %s", exc)
-            return []
-    return [
-        {
-            "src": row[0],
-            "dst": row[1],
-            "movie_id": row[2],
-            "origin": row[3],
-            "renamed_at": float(row[4]),
-            "exists": os.path.isfile(row[1]),
-        }
-        for row in rows
-    ]
+    return history_renames.recent(_conn, _lock, limit)
 
 
 # ── Movie classes — the chips' relation («release-chips» S4) ─────────────────
