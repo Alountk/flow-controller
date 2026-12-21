@@ -160,3 +160,103 @@ class TestChangePassword:
 
     def test_nothing_to_change_before_a_user_exists(self, store):
         assert store.change_password("anything long", "brand new pass") is False
+
+
+class TestEnvPasswordReset:
+    def _owner(self, tmp_path, clock, **kw):
+        first = AuthStore(tmp_path / "auth.db", clock=clock)
+        first.create_user("raul", "old password 1")
+        return first
+
+    def test_the_variable_replaces_the_password_and_revokes_sessions(self, tmp_path, clock):
+        old = self._owner(tmp_path, clock)
+        token = old.create_session()
+
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert store.verify_login("raul", "brand new pass") is True
+        assert store.verify_login("raul", "old password 1") is False
+        assert store.session_valid(token) is False
+
+    def test_a_variable_left_in_place_does_not_override_a_later_change(self, tmp_path, clock):
+        self._owner(tmp_path, clock)
+        AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass").verify_login("raul", "x")
+        chosen = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+        assert chosen.change_password("brand new pass", "owner chose this") is True
+
+        restarted = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert restarted.verify_login("raul", "owner chose this") is True
+        assert restarted.verify_login("raul", "brand new pass") is False
+
+    def test_a_different_value_resets_again(self, tmp_path, clock):
+        self._owner(tmp_path, clock)
+        AuthStore(tmp_path / "auth.db", clock=clock, reset_password="first reset 1").has_user()
+        again = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="second reset 2")
+
+        assert again.verify_login("raul", "second reset 2") is True
+
+    def test_a_short_value_is_ignored(self, tmp_path, clock):
+        self._owner(tmp_path, clock)
+
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="short")
+
+        assert store.verify_login("raul", "old password 1") is True
+
+    def test_it_never_creates_the_account(self, tmp_path, clock):
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert store.has_user() is False
+        assert store.create_user("raul", "chosen pass 1") is True
+        assert store.verify_login("raul", "chosen pass 1") is True
+
+    def test_marker_is_stored_as_scrypt_hash(self, tmp_path, clock):
+        import sqlite3
+        self._owner(tmp_path, clock)
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert store.verify_login("raul", "brand new pass") is True
+        with sqlite3.connect(tmp_path / "auth.db") as db:
+            stored = db.execute("SELECT digest FROM reset_marker").fetchone()[0]
+        assert stored.startswith("scrypt$")
+
+    def test_legacy_sha256_marker_migrates_without_overwriting_password_or_sessions(self, tmp_path, clock):
+        import sqlite3
+        from infrastructure.auth_store import _token_hash
+
+        owner = self._owner(tmp_path, clock)
+        token = owner.create_session()
+        with sqlite3.connect(tmp_path / "auth.db") as db:
+            db.execute("CREATE TABLE IF NOT EXISTS reset_marker (id INTEGER PRIMARY KEY CHECK (id = 1), digest TEXT NOT NULL)")
+            db.execute("INSERT OR REPLACE INTO reset_marker (id, digest) VALUES (1, ?)", (_token_hash("brand new pass"),))
+
+        restarted = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+
+        assert restarted.verify_login("raul", "old password 1") is True
+        assert restarted.verify_login("raul", "brand new pass") is False
+        assert restarted.session_valid(token) is True
+        with sqlite3.connect(tmp_path / "auth.db") as db:
+            stored = db.execute("SELECT digest FROM reset_marker").fetchone()[0]
+        assert stored.startswith("scrypt$")
+
+    def test_failed_reset_leaves_store_unready_and_retries(self, tmp_path, clock, monkeypatch):
+        self._owner(tmp_path, clock)
+        store = AuthStore(tmp_path / "auth.db", clock=clock, reset_password="brand new pass")
+        original = store._apply_reset
+        calls = 0
+
+        def fail_once():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("transient sqlite failure")
+            original()
+
+        monkeypatch.setattr(store, "_apply_reset", fail_once)
+        with pytest.raises(RuntimeError, match="transient sqlite failure"):
+            store.verify_login("raul", "old password 1")
+
+        assert store._ready is False
+        assert store.verify_login("raul", "brand new pass") is True
+        assert store._ready is True
+        assert calls == 2

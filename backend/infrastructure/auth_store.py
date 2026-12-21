@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import os
 import secrets
 import sqlite3
@@ -23,6 +24,8 @@ from pathlib import Path
 from application.ports import SESSION_TTL_SECONDS
 
 #: scrypt cost; N=2**14 is the interactive-login default (~16 MiB, tens of ms).
+log = logging.getLogger("flow-controller")
+
 _N, _R, _P = 2**14, 8, 1
 MIN_PASSWORD_LENGTH = 8
 
@@ -37,6 +40,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reset_marker (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    digest TEXT NOT NULL
 );
 """
 
@@ -65,8 +72,10 @@ def _token_hash(token: str) -> str:
 
 
 class AuthStore:
-    def __init__(self, path: str | os.PathLike, clock=time.time):
+    def __init__(self, path: str | os.PathLike, clock=time.time, reset_password: str | None = None):
         self._path = Path(path)
+        # Recovery for a lost password: proof of ownership is control of the deployment.
+        self._reset_password = reset_password or None
         self._clock = clock
         self._lock = threading.Lock()
         self._ready = False
@@ -91,8 +100,45 @@ class AuthStore:
                 os.chmod(self._path, 0o600)
             except OSError:
                 pass
+            # Only mark ready after reset succeeds so a transient failure retries.
+            self._apply_reset()
             self._ready = True
         return sqlite3.connect(self._path, timeout=5)
+
+    def _apply_reset(self) -> None:
+        """Set the password from the deployment once per distinct value.
+
+        The marker keeps a variable left in place from overwriting the password
+        the owner chose afterwards on every restart.
+        """
+        new = self._reset_password
+        if not new:
+            return
+        if len(new) < MIN_PASSWORD_LENGTH:
+            log.error("FC_RESET_PASSWORD ignored: it needs at least %d characters", MIN_PASSWORD_LENGTH)
+            return
+        with sqlite3.connect(self._path, timeout=5) as db:
+            if not db.execute("SELECT 1 FROM users").fetchone():
+                log.warning("FC_RESET_PASSWORD ignored: no account exists yet")
+                return
+            marker = db.execute("SELECT digest FROM reset_marker").fetchone()
+            if marker:
+                stored = marker[0]
+                if stored.startswith("scrypt$"):
+                    if check_password(new, stored):
+                        return
+                elif hmac.compare_digest(stored, _token_hash(new)):
+                    # Upgrade legacy unsalted SHA-256 marker without touching password or sessions.
+                    db.execute(
+                        "INSERT OR REPLACE INTO reset_marker (id, digest) VALUES (1, ?)",
+                        (hash_password(new),),
+                    )
+                    return
+            pw_hash = hash_password(new)
+            db.execute("UPDATE users SET pw_hash = ?", (pw_hash,))
+            db.execute("DELETE FROM sessions")
+            db.execute("INSERT OR REPLACE INTO reset_marker (id, digest) VALUES (1, ?)", (pw_hash,))
+        log.warning("Login password reset from FC_RESET_PASSWORD; remove the variable now")
 
     def _exists(self) -> bool:
         """No file yet means nobody ever registered; reading must not create it.
