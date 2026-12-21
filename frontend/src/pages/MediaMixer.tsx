@@ -49,6 +49,7 @@ import {
   langName,
 } from '../features/mixer/formatters.ts'
 import { CompatibilityStrip, FileCard, ScanFrame } from '../features/mixer/MixerCards.tsx'
+import { FilePicker } from '../features/mixer/FilePicker.tsx'
 
 export { formatBitrate, formatFps, codecLabel, channelLabel }
 
@@ -72,16 +73,6 @@ type Phase = 'idle' | 'results'
 
 type AltSlot = 'a' | 'b'
 
-/** What `FilePicker` needs to render its slot's «Buscar y descargar
- *  alternativa» button (S10: per-slot, empty slot only). */
-interface SlotAlternative {
-  /** The OTHER slot holds a file — the only case the button makes sense. */
-  enabled: boolean
-  /** The lookup POST is in flight. */
-  busy: boolean
-  onSearch: () => void
-}
-
 /** The modal the alternative lookup opened (T4/S7): `AlternativeModal`, the
  *  checklist → title → results → download flow over OUR indexadores. The
  *  T3/S4 titles ride along for «Búsqueda en idioma» (S7 keeps it inside the
@@ -97,112 +88,6 @@ interface AltModalState {
   /** T3/S4: Radarr's `originalTitle` from the lookup. */
   originalTitle: string | null
   alternateTitles: AlternativeTitle[]
-}
-
-/* ── File picker (reusable for both panes) ─────────────────────────────────── */
-
-interface FilePickerProps {
-  label: string
-  value: string
-  onSelect: (path: string) => void
-  roots: { path: string; name: string }[]
-  alternative?: SlotAlternative
-}
-
-function FilePicker({ label, value, onSelect, roots, alternative }: FilePickerProps) {
-  const [open, setOpen] = useState(false)
-  // Session memory (F1 pattern): reopening resumes the last visited folder.
-  // The picker starts inside the volume it is labelled with, not on the list.
-  const [lastPath, setLastPath] = useState<string | undefined>(
-    roots[0]?.path || undefined,
-  )
-  const [selected, setSelected] = useState<string | null>(null)
-
-  return (
-    <>
-      <div className="mixer-file-input">
-        <div className="mixer-file-input-head">
-          <span className="mixer-file-badge">{label.slice(-1)}</span>
-          <span className="mixer-file-label">{label}</span>
-          <button className="fm-action-btn" onClick={() => setOpen(true)}>
-            Examinar…
-          </button>
-          {value && (
-            <button className="fm-action-btn" onClick={() => onSelect('')}>
-              Quitar
-            </button>
-          )}
-        </div>
-        <div className="mixer-file-row">
-          <span className="mixer-file-path" title={value || 'Sin seleccionar'}>
-            {value || 'Sin seleccionar'}
-          </span>
-        </div>
-        {/* S10/T11 — the alternative download lives in the SLOT: the button
-            only on an empty slot whose sibling holds the file the title is
-            derived from (L26). S5: no wait state — the post-download is
-            manual (L2), nothing is watched or auto-placed. */}
-        {alternative &&
-          !value &&
-          alternative.enabled && (
-            <button
-              type="button"
-              className="mixer-btn-indexer"
-              disabled={alternative.busy}
-              onClick={alternative.onSearch}
-            >
-              Buscar y descargar alternativa
-            </button>
-          )}
-      </div>
-
-      {open && (
-        <ScanFrame label={`Seleccionar ${label}`} onClose={() => setOpen(false)}>
-          <div className="scan-modal-header">
-            <div className="scan-selected-info">
-              <span className="scan-selected-type"><Icon name="folder_open" size={18} /></span>
-              <strong>Seleccionar {label}</strong>
-            </div>
-            <button className="scan-modal-close" onClick={() => setOpen(false)}>×</button>
-          </div>
-          <div className="scan-modal-body">
-            <div className="scan-controls">
-              <FileExplorer
-                accept="both"
-                rootLabel="Volumen:"
-                onlyVideo
-                initialPath={lastPath}
-                onNavigate={(p) => {
-                  setSelected(null)
-                  setLastPath(p)
-                }}
-                onSelect={setSelected}
-                onConfirm={(p) => {
-                  onSelect(p)
-                  setOpen(false)
-                }}
-              />
-            </div>
-
-            <div className="scan-actions">
-              <button
-                className="action-btn"
-                disabled={!selected}
-                onClick={() => {
-                  if (selected) {
-                    onSelect(selected)
-                    setOpen(false)
-                  }
-                }}
-              >
-                Seleccionar archivo
-              </button>
-            </div>
-          </div>
-        </ScanFrame>
-      )}
-    </>
-  )
 }
 
 /* ── Subtitle panel state (S6) ─────────────────────────────────────────────── */
