@@ -167,7 +167,8 @@ function renderApp() {
 }
 
 async function selectFile(pickerIndex: number, fileName: string) {
-  const browseButtons = await screen.findAllByRole('button', { name: 'Examinar…' })
+  // Cold lazy-import of MediaMixer can exceed RTL's 1 s default on CI runners.
+  const browseButtons = await screen.findAllByRole('button', { name: 'Examinar…' }, { timeout: 5000 })
   fireEvent.click(browseButtons[pickerIndex])
   const nameCell = await screen.findByText(fileName)
   const row = nameCell.closest('.explorer-row')
