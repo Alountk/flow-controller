@@ -10,11 +10,7 @@ from urllib.parse import unquote, unquote_plus, urlsplit
 
 import aiohttp
 
-from domain.media_info import compose, language_token
-from domain.resolution import from_dimensions, parse_dimensions
-
-from domain.naming import MEDIA_EXTENSIONS
-from infrastructure import amuleapi_client, qbit_client
+from infrastructure import amuleapi_client, arr_movie_meta, qbit_client
 
 log = logging.getLogger("flow-controller")
 
@@ -968,201 +964,6 @@ async def fetch_wanted_movies(session: aiohttp.ClientSession, service: dict, pag
         return {**_empty_page(page, page_size), **arr_failure(service, exc=exc)}
 
 
-def _movie_quality(movie: dict) -> str:
-    """The quality name of the file Radarr owns, or ``""`` when unknown.
-
-    Same reading as ``arr_movie_metadata``: ``movieFile.quality.quality.name``
-    (e.g. ``Bluray-2160p``). Every step is guarded — ``movieFile`` is absent
-    until the movie has a file, and an odd payload can put a plain string where
-    the shape says a dict — so anything unexpected reads as unknown, never as a
-    guessed quality: the Calidad view turns ``""`` into "desconocida".
-    """
-    movie_file = movie.get("movieFile")
-    if not isinstance(movie_file, dict):
-        return ""
-    quality = movie_file.get("quality")
-    if not isinstance(quality, dict):
-        return ""
-    inner = quality.get("quality")
-    if not isinstance(inner, dict):
-        return ""
-    name = inner.get("name")
-    return name if isinstance(name, str) else ""
-
-
-def _movie_file_name(movie: dict) -> str:
-    """``movieFile.relativePath`` — the file Radarr owns, or ``""`` when absent.
-
-    The same guarded read as ``_movie_quality``: ``movieFile`` only exists once
-    the movie has a file, and an odd payload can put anything where the shape
-    says a string. Empty means "no name to show" and is NEVER filled in from
-    the title — the panel would then present a name this app made up as the
-    file that is on disk.
-    """
-    movie_file = movie.get("movieFile")
-    if not isinstance(movie_file, dict):
-        return ""
-    relative_path = movie_file.get("relativePath")
-    return relative_path if isinstance(relative_path, str) else ""
-
-
-def _movie_resolution(movie: dict) -> str:
-    """``movieFile.mediaInfo.resolution`` read as a class: ``"1080"``, ``"2160"``…
-
-    Radarr probed the file it owns, so this is the only source that can contradict
-    the release name. It matters: a file named ``720p`` whose frame is 1920×800
-    is 1080p, and reading the name instead put it in the SD bucket.
-    """
-    movie_file = movie.get("movieFile")
-    if not isinstance(movie_file, dict):
-        return ""
-    info = movie_file.get("mediaInfo")
-    if not isinstance(info, dict):
-        return ""
-    width, height = parse_dimensions(info.get("resolution") or "")
-    return from_dimensions(width, height)
-
-
-def _movie_media_info(movie: dict) -> dict:
-    """Radarr's own `movieFile.mediaInfo`, keyed like `domain.media_info`.
-
-    This is what makes a pattern with `{MediaInfo …}` tokens checkable at all:
-    the self-check re-renders Radarr's pattern for the file Radarr owns, and
-    that file's facts can only come from Radarr. Our probe describes the 4K copy
-    instead, which is often a different file — mixing the two would fail every
-    comparison and quietly disable naming.
-    """
-    movie_file = movie.get("movieFile")
-    if not isinstance(movie_file, dict):
-        return {}
-    info = movie_file.get("mediaInfo")
-    if not isinstance(info, dict):
-        return {}
-
-    channels = info.get("audioChannels")
-    facts = {
-        "video_codec": info.get("videoCodec") or "",
-        "video_bit_depth": str(info.get("videoBitDepth") or ""),
-        "video_dynamic_range": info.get("videoDynamicRange") or "",
-        "video_dynamic_range_type": info.get("videoDynamicRangeType") or "",
-        "audio_codec": info.get("audioCodec") or "",
-        # Radarr reports channels as 5.1, not as a count; keep its own number.
-        "audio_channels": str(channels) if channels not in (None, "") else "",
-        # Radarr stores `en/es`; the token it writes is `[EN+ES]`, and the
-        # self-check compares token text, so it is converted with the same rule.
-        "audio_languages": language_token(
-            info.get("audioLanguages") or "", skip_english_only=True
-        ),
-        "subtitle_languages": language_token(info.get("subtitles") or ""),
-        "release_group": movie_file.get("releaseGroup") or "",
-    }
-    return compose({k: v for k, v in facts.items() if v})
-
-
-def _movie_languages(movie: dict) -> list[str]:
-    """The names in ``movieFile.languages``, or ``[]`` when unknown.
-
-    Radarr sends ``[{"id": 1, "name": "Spanish"}, ...]`` — objects, not
-    strings. Every step is guarded so the list can only ever contain names the
-    arr actually reported: a non-list container, an entry without ``name``, an
-    empty or non-string ``name`` are all dropped rather than stringified
-    (``{"id": 3}`` must never reach the screen as ``"undefined"``), and the
-    result is never padded — ``[]`` renders nothing, ``[""]`` would render a
-    language nobody spoke.
-    """
-    movie_file = movie.get("movieFile")
-    if not isinstance(movie_file, dict):
-        return []
-    languages = movie_file.get("languages")
-    if not isinstance(languages, list):
-        return []
-    names = []
-    for entry in languages:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get("name")
-        if isinstance(name, str) and name:
-            names.append(name)
-    return names
-
-
-def _folder_has_video(path: str) -> bool:
-    """Whether this title's folder holds a video Radarr never imported.
-
-    Radarr's ``hasFile`` is an IMPORT state, not a disk fact: a file that
-    arrived outside Radarr (a manual copy, an aMule download) leaves
-    ``hasFile: false`` while the bytes sit in ``movie.path``, and the UI then
-    printed "✗ Sin archivo" over a folder full of video. This is the disk-side
-    answer to that one question, decided by the repo's single definition of
-    "video" (``naming.MEDIA_EXTENSIONS``).
-
-    Bounded on purpose: callers invoke it ONLY when ``hasFile`` is false —
-    65 of 913 titles on the real library, never the 848 that would turn one
-    Biblioteca request into a full directory walk of an NFS mount per page.
-    An unreadable or missing folder reads as ``False``, never as an
-    exception: a store of any kind must not fail the whole listing.
-    """
-    try:
-        with os.scandir(path) as entries:
-            for entry in entries:
-                if entry.is_file() and os.path.splitext(entry.name)[1].lower() in MEDIA_EXTENSIONS:
-                    return True
-    except OSError:
-        return False
-    return False
-
-
-def _movie_identity(m: dict) -> dict:
-    """`tmdb_id` y la lista de títulos, que es lo que agrupa el buscador de duplicados.
-
-    `tmdb_id` se omite cuando Radarr no lo manda o manda 0: un 0 en la clave
-    agruparía películas distintas como si fueran la misma (S7).
-    """
-    out: dict = {}
-    tmdb_id = m.get("tmdbId")
-    if isinstance(tmdb_id, int) and not isinstance(tmdb_id, bool) and tmdb_id > 0:
-        out["tmdb_id"] = tmdb_id
-    titles: list[str] = []
-    main = m.get("title")
-    if isinstance(main, str) and main.strip():
-        titles.append(main)
-    for entry in m.get("alternateTitles") or []:
-        if not isinstance(entry, dict):
-            continue
-        title = entry.get("title")
-        if isinstance(title, str) and title.strip() and title not in titles:
-            titles.append(title)
-    if titles:
-        out["titles"] = titles
-    return out
-
-
-def _movie_enrichment(m: dict) -> dict:
-    """Design-03 extras: IMDb id, runtime, on-disk size and directors.
-
-    Every value Radarr does not send — or sends unusable — is OMITTED from
-    the payload (the ``season_count`` precedent of PR #192): an absent key
-    means "unknown" on the frontend, never a placeholder the UI would pass
-    off as data (no ``Dir: `` line, no empty ``tt`` chip).
-    """
-    out: dict = {}
-    imdb = m.get("imdbId")
-    if isinstance(imdb, str) and imdb:
-        out["imdb_id"] = imdb
-    runtime = m.get("runtime")
-    if isinstance(runtime, int) and not isinstance(runtime, bool):
-        out["runtime"] = runtime
-    size = m.get("sizeOnDisk")
-    if isinstance(size, (int, float)) and not isinstance(size, bool):
-        out["size_on_disk"] = int(size)
-    directors = m.get("directors")
-    if isinstance(directors, list):
-        clean = [d for d in directors if isinstance(d, str) and d.strip()]
-        if clean:
-            out["directors"] = clean
-    return out
-
-
 async def fetch_all_movies_detailed(
     session: aiohttp.ClientSession, service: dict, page: int = 1, page_size: int = 50
 ) -> dict:
@@ -1218,26 +1019,26 @@ async def fetch_all_movies_detailed(
                     # "checked and none found" or "imported already", and an
                     # unreadable folder also lands here.
                     "has_unimported_file": (
-                        not has_file and path_exists and _folder_has_video(fs_path)
+                        not has_file and path_exists and arr_movie_meta.folder_has_video(fs_path)
                     ),
                     # The path is exposed, not only measured: the Calidad view
                     # reads the path_4k/path_3d membership off it.
                     "path": path,
                     # "" means unknown (no file / odd payload), never a guess.
-                    "quality": _movie_quality(m),
+                    "quality": arr_movie_meta.movie_quality(m),
                     # The file itself, from the same `movieFile` the quality
                     # came from: its name and its languages. "" / [] mean "not
                     # available", never a title-derived name or a placeholder.
-                    "file_name": _movie_file_name(m),
-                    "media_info": _movie_media_info(m),
-                    "resolution": _movie_resolution(m),
-                    "languages": _movie_languages(m),
+                    "file_name": arr_movie_meta.movie_file_name(m),
+                    "media_info": arr_movie_meta.movie_media_info(m),
+                    "resolution": arr_movie_meta.movie_resolution(m),
+                    "languages": arr_movie_meta.movie_languages(m),
                     "path_exists": path_exists,
                     "monitored": m.get("monitored", False),
                     # Design-03 extras: present only when Radarr sent a real
-                    # value for them (see _movie_enrichment).
-                    **_movie_enrichment(m),
-                    **_movie_identity(m),
+                    # value for them (see arr_movie_meta.movie_enrichment).
+                    **arr_movie_meta.movie_enrichment(m),
+                    **arr_movie_meta.movie_identity(m),
                 })
             return {"items": items, "total": total, "page": page, "page_size": page_size}
     except (asyncio.TimeoutError, aiohttp.ClientError) as exc:
