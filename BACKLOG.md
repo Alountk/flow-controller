@@ -933,7 +933,7 @@ C-01…C-07 y C-09…C-11 son mías; **C-08 es tuya** («siempre hardlink») y y
 
 | ID | Feature | Por qué, con evidencia |
 |----|---------|------------------------|
-| **C-01** 🕐 *en cola* | **Aviso de import bloqueado** (webhook/Telegram/email) | La app *existe* para detectar que el flujo se corta, y hoy solo te enteras si miras la pantalla. El ROADMAP ya lo tenía en Fase 4. |
+| **C-01** ✅ | **Aviso de descarga terminada, importada, bloqueada o con error (`ntfy`)** | Ya estaba en marcha para descarga terminada (`a`) e importada (`b`). Completado en **PR #434** con `NOTICE_BLOCKED = "blocked"` para `importBlocked`, `failed` y `downloadFailed` (prioridad `4` / alta, `tags=["warning"]`, primer mensaje de cola, dedup y tope de 3 intentos en `download_notices`). |
 | **C-02** ✅ | **Gestor de import bloqueado**: reintentar / limpiar en un clic | Hay un caso real documentado en producción (`Transformers … 2160p`, `importBlocked`). Hoy solo se *ve*, no se actúa. |
 | **C-03** ✅ | **E2E con Playwright** | **Entregado en #97-#100**: `e2e/` + 5 specs + stub `fake-arr` con payloads capturados + CI en dos fases (bare / con stub). B-01 y B-02 eran exactamente el tipo de fallo que ni el CSS ni los tests unitarios cazan. |
 | **C-04** ❌ *retirada* | **Upgrades automáticos programados** 1080p → 4K | **Retirada 2026-10-10 (usuario): ya no tiene sentido** — existen destinos 1080p/3D/4K por separado. |
