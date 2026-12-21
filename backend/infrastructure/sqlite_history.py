@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from infrastructure import (
+    history_amule_downloads,
     history_auto_copy,
     history_indexers,
     history_movie_classes,
@@ -528,32 +529,7 @@ def remember_downloads(paths: list[str], *, now: float | None = None) -> dict[st
     rather than inventing them — the safe direction, because an invented age
     could justify deleting a file that was never actually kept for a week.
     """
-    if not paths:
-        return {}
-    stamp = time.time() if now is None else now
-    with _lock:
-        if _conn is None:
-            return {}
-        try:
-            _conn.executemany(
-                "INSERT OR IGNORE INTO amule_downloads (path, first_seen_at) VALUES (?, ?)",
-                [(p, stamp) for p in paths],
-            )
-            _conn.commit()
-            out: dict[str, float] = {}
-            # Chunked: SQLite caps bound parameters per statement.
-            for i in range(0, len(paths), 400):
-                chunk = paths[i:i + 400]
-                rows = _conn.execute(
-                    "SELECT path, first_seen_at FROM amule_downloads "
-                    f"WHERE path IN ({','.join('?' * len(chunk))})",
-                    chunk,
-                ).fetchall()
-                out.update((r[0], float(r[1])) for r in rows)
-            return out
-        except sqlite3.Error as exc:
-            log.warning("Could not record download first-seen: %s", exc)
-            return {}
+    return history_amule_downloads.remember(_conn, _lock, paths, now=now)
 
 
 def prune_downloads(directory: str, keep: set[str]) -> None:
@@ -563,19 +539,7 @@ def prune_downloads(directory: str, keep: set[str]) -> None:
     over the (already small, because it is pruned) table keeps it tracking
     the disk instead of accumulating history nobody asked for.
     """
-    prefix = directory.rstrip("/") + "/"
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            rows = _conn.execute("SELECT path FROM amule_downloads").fetchall()
-            stale = [(r[0],) for r in rows
-                     if r[0].startswith(prefix) and r[0] not in keep]
-            if stale:
-                _conn.executemany("DELETE FROM amule_downloads WHERE path = ?", stale)
-                _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not prune download first-seen rows: %s", exc)
+    history_amule_downloads.prune(_conn, _lock, directory, keep)
 
 
 def note_auto_copy_seen(
