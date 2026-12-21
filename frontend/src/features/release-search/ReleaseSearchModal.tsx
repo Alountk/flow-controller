@@ -17,6 +17,7 @@ import { browsePath } from '../../shared/api/files.ts'
 import type { FileItem } from '../../shared/types.ts'
 import { FileExplorer } from '../../shared/ui/FileExplorer.tsx'
 import { ReleaseResultsTable } from './ReleaseResultsTable.tsx'
+import { ReleaseFiltersBar } from './ReleaseFiltersBar.tsx'
 import type { SortState } from '../../shared/utils/releaseTable.ts'
 import { looksThreeD } from '../../shared/utils/threeD.ts'
 import { toast } from '../../shared/utils/toast.ts'
@@ -39,7 +40,6 @@ import {
   collectQualities,
   filterReleases,
   hasActiveFilters,
-  toggleInSet,
   type ReleaseFilters,
 } from '../../shared/utils/releaseFilters.ts'
 import '../media-pane/components/ScanModal.css'
@@ -1101,83 +1101,13 @@ export function ReleaseSearchModal({
                 <div className="release-detail-note">{searchDetail}</div>
               )}
 
-              <div className="release-filters">
-                <input
-                  type="text"
-                  className="release-filter-text"
-                  placeholder="Filtrar por título..."
-                  value={filters.text}
-                  onChange={(e) => setFilters((f) => ({ ...f, text: e.target.value }))}
-                />
-
-                <label className="release-filter-peers" htmlFor="release-filter-peers">
-                  Pares mín.
-                  <input
-                    type="number"
-                    id="release-filter-peers"
-                    name="release-filter-peers"
-                    min={0}
-                    value={filters.minPeers || ''}
-                    placeholder="0"
-                    onChange={(e) =>
-                      setFilters((f) => ({
-                        ...f,
-                        minPeers: Math.max(0, Number(e.target.value) || 0),
-                      }))
-                    }
-                  />
-                </label>
-
-                {qualityOptions.length > 0 && (
-                  <div className="release-filter-group">
-                    <span className="release-filter-label">Calidad</span>
-                    <div className="release-filter-chips">
-                      {qualityOptions.map((quality) => (
-                        <button
-                          key={quality}
-                          type="button"
-                          className={`release-chip ${filters.qualities.has(quality) ? 'active' : ''}`}
-                          onClick={() =>
-                            setFilters((f) => ({ ...f, qualities: toggleInSet(f.qualities, quality) }))
-                          }
-                        >
-                          {quality}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {languageOptions.length > 0 && (
-                  <div className="release-filter-group">
-                    <span className="release-filter-label">Idioma</span>
-                    <div className="release-filter-chips">
-                      {languageOptions.map((language) => (
-                        <button
-                          key={language}
-                          type="button"
-                          className={`release-chip ${filters.languages.has(language) ? 'active' : ''}`}
-                          onClick={() =>
-                            setFilters((f) => ({ ...f, languages: toggleInSet(f.languages, language) }))
-                          }
-                        >
-                          {language}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {filtersActive && (
-                  <button
-                    type="button"
-                    className="release-filter-clear"
-                    onClick={() => setFilters(NO_RELEASE_FILTERS)}
-                  >
-                    ✕ Limpiar filtros
-                  </button>
-                )}
-              </div>
+              <ReleaseFiltersBar
+                filters={filters}
+                qualityOptions={qualityOptions}
+                languageOptions={languageOptions}
+                filtersActive={filtersActive}
+                onChange={setFilters}
+              />
 
               {visibleReleases.length === 0 ? (
                 <div className="wanted-empty">Ningún release coincide con los filtros</div>
