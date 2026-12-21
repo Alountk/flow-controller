@@ -36,7 +36,8 @@ async def send(
     message: str,
     *,
     tags: list[str] | None = None,
-    priority: str | None = None,
+    # ntfy JSON publish expects an integer priority (1-5); strings are header-only.
+    priority: int | None = None,
 ) -> dict:
     """Publica el aviso. Devuelve `{ok, status, elapsed_ms, error}` siempre."""
     channel = config()

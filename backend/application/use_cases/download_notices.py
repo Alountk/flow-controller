@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 
 NOTICE_A = "a"
 NOTICE_B = "b"
+NOTICE_BLOCKED = "blocked"
 
 #: Un canal mal configurado no puede martillear cada 3 s para siempre, y callar
 #: sin rastro sería mentir. Tres intentos y se da por perdido, con la fila ahí.
@@ -28,6 +29,11 @@ MAX_ATTEMPTS = 3
 
 #: `trackedDownloadState` que significan «el archivo ya está en su sitio».
 IMPORTED_STATE = "imported"
+BLOCKED_STATE = "importBlocked"
+ERROR_STATES = frozenset({"failed", "downloadFailed"})
+
+# ntfy JSON publish priority scale: 4 = high.
+PRIORITY_HIGH = 4
 
 State = dict[tuple[str, str], tuple[int, int]]
 
@@ -49,14 +55,22 @@ def _is_finished(download: dict) -> bool:
     return progress >= 100 or (isinstance(sizeleft, (int, float)) and sizeleft <= 0)
 
 
+def _first_message(download: dict) -> str:
+    for msg in download.get("messages") or []:
+        if isinstance(msg, str) and msg.strip():
+            return msg.strip()
+    return ""
+
+
 def plan_for_downloads(downloads: list[dict], state: State) -> list[dict]:
-    """Aviso A cuando el cliente terminó, B cuando el archivo quedó importado."""
+    """Aviso A al terminar, B al importarse, y blocked si el import o la descarga fallan."""
     planned: list[dict] = []
     for download in downloads:
         key = download_key(download)
         title = download.get("title") or "Descarga"
-        # El mismo elemento puede llevar A y B: son dos momentos distintos (S5).
-        if download.get("tracked_state") == IMPORTED_STATE:
+        tracked_state = download.get("tracked_state")
+        # El mismo elemento puede llevar A, blocked y B: son momentos distintos (S5).
+        if tracked_state == IMPORTED_STATE:
             if _wanted(state, key, NOTICE_B):
                 planned.append({
                     "key": key,
@@ -64,6 +78,24 @@ def plan_for_downloads(downloads: list[dict], state: State) -> list[dict]:
                     "title": "Importado",
                     "message": f"{title} ya está en la biblioteca.",
                     "tags": ["inbox_tray"],
+                })
+        elif tracked_state == BLOCKED_STATE or tracked_state in ERROR_STATES:
+            # Before `_is_finished`: a stuck 100% download must raise the alert, not notice A.
+            if _wanted(state, key, NOTICE_BLOCKED):
+                detail = _first_message(download)
+                is_blocked = tracked_state == BLOCKED_STATE
+                fallback = (
+                    f"{title} necesita atención para importarse."
+                    if is_blocked
+                    else f"{title} falló en la descarga."
+                )
+                planned.append({
+                    "key": key,
+                    "notice": NOTICE_BLOCKED,
+                    "title": "Importación bloqueada" if is_blocked else "Descarga con error",
+                    "message": f"{title}: {detail}" if detail else fallback,
+                    "tags": ["warning"],
+                    "priority": PRIORITY_HIGH,
                 })
         elif _is_finished(download) and _wanted(state, key, NOTICE_A):
             planned.append({
@@ -158,7 +190,7 @@ async def _send(planned: list[dict]) -> list[dict]:
     for notice in planned:
         result = await notifier.send(
             notice["title"], notice["message"],
-            tags=notice.get("tags"), priority=None,
+            tags=notice.get("tags"), priority=notice.get("priority"),
         )
         if store is not None:
             try:
@@ -173,7 +205,7 @@ async def _send(planned: list[dict]) -> list[dict]:
 
 
 async def announce_downloads(snapshot: dict) -> list[dict]:
-    """Aviso A o B de cada descarga del snapshot que lo merezca (S3/S4)."""
+    """Emit A, B, or blocked/error notices for each download in the snapshot."""
     downloads = snapshot.get("downloads") or []
     planned = plan_for_downloads(downloads, _states_for_downloads(downloads))
     return await _send(planned)
@@ -182,7 +214,7 @@ async def announce_downloads(snapshot: dict) -> list[dict]:
 def _states_for_downloads(downloads: list[dict]) -> State:
     return _states(
         [{"key": download_key(d), "notice": notice}
-         for d in downloads for notice in (NOTICE_A, NOTICE_B)]
+         for d in downloads for notice in (NOTICE_A, NOTICE_B, NOTICE_BLOCKED)]
     )
 
 
