@@ -1494,6 +1494,7 @@ def test_sqlite_history_uses_explicit_select_columns():
         history_movie_classes,
         history_operations,
         history_own_grabs,
+        history_probes,
     )
 
     for module in (
@@ -1503,6 +1504,7 @@ def test_sqlite_history_uses_explicit_select_columns():
         history_movie_classes,
         history_operations,
         history_own_grabs,
+        history_probes,
     ):
         source = Path(module.__file__).read_text(encoding="utf-8")
         assert "SELECT *" not in source

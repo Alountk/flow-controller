@@ -15,7 +15,6 @@ Schema changes go through ``PRAGMA user_version`` so future migrations — a
 rewrite.
 """
 
-import json
 import logging
 import os
 import sqlite3
@@ -29,6 +28,7 @@ from infrastructure import (
     history_movie_classes,
     history_operations,
     history_own_grabs,
+    history_probes,
 )
 
 log = logging.getLogger("flow-controller")
@@ -722,22 +722,7 @@ def save_probe_result(path: str, probe: dict) -> None:
 
     Best-effort: a vanished file or a down store drops the record silently.
     """
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            stat = os.stat(path)
-        except OSError:
-            return
-        try:
-            _conn.execute(
-                "INSERT OR REPLACE INTO probe_results (path, mtime, size, probe_json, analyzed_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (path, stat.st_mtime, stat.st_size, json.dumps(probe), time.time()),
-            )
-            _conn.commit()
-        except (sqlite3.Error, TypeError, ValueError) as exc:
-            log.warning("Could not persist probe result %s: %s", path, exc)
+    history_probes.save(_conn, _lock, path, probe)
 
 
 def get_probe_result(path: str) -> dict | None:
@@ -745,29 +730,7 @@ def get_probe_result(path: str) -> dict | None:
 
     Stale, missing and corrupt rows answer None — the caller re-probes.
     """
-    with _lock:
-        if _conn is None:
-            return None
-        try:
-            stat = os.stat(path)
-        except OSError:
-            return None
-        try:
-            row = _conn.execute(
-                "SELECT mtime, size, probe_json FROM probe_results WHERE path = ?",
-                (path,),
-            ).fetchone()
-        except sqlite3.Error as exc:
-            log.warning("Could not read probe result %s: %s", path, exc)
-            return None
-        # Exact == is the staleness test on purpose: float64 mtime and int size
-        # roundtrip REAL/INTEGER unchanged, so any difference is a real change.
-        if row is None or row["mtime"] != stat.st_mtime or row["size"] != stat.st_size:
-            return None
-        try:
-            return json.loads(row["probe_json"])
-        except (json.JSONDecodeError, TypeError, ValueError):
-            return None
+    return history_probes.get(_conn, _lock, path)
 
 
 # ── indexers — the direct Torznab registry («indexadores-directos» T3) ────────
