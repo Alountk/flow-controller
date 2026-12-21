@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { PAGE_PATHS, type Page } from '../shared/hooks/usePageRoute.ts'
 import { Icon } from '../shared/ui/Icon.tsx'
 import type { IconName } from '../shared/ui/iconPaths.ts'
@@ -17,19 +17,45 @@ interface NavItem {
   icon: IconName
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-  { key: 'peliculas', label: 'Películas', icon: 'movie' },
-  { key: 'series', label: 'Series', icon: 'tv' },
-  { key: 'estrenos', label: 'Estrenos', icon: 'calendar_month' },
-  { key: 'seguimiento', label: 'Seguimiento', icon: 'notifications' },
-  { key: 'descargas', label: 'Descargas', icon: 'download' },
-  { key: 'disk', label: 'Disco', icon: 'hard_drive' },
-  { key: 'files', label: 'Archivos', icon: 'folder' },
-  { key: 'renombrar', label: 'Renombrar', icon: 'label' },
-  { key: 'duplicados', label: 'Duplicados', icon: 'difference' },
-  { key: 'mixer', label: 'Media Mixer', icon: 'tune' },
-  { key: 'config', label: 'Configuración', icon: 'settings' },
+interface NavSection {
+  title: string
+  items: NavItem[]
+}
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    title: 'Resumen',
+    items: [{ key: 'dashboard', label: 'Dashboard', icon: 'dashboard' }],
+  },
+  {
+    title: 'Biblioteca',
+    items: [
+      { key: 'peliculas', label: 'Películas', icon: 'movie' },
+      { key: 'series', label: 'Series', icon: 'tv' },
+      { key: 'estrenos', label: 'Estrenos', icon: 'calendar_month' },
+    ],
+  },
+  {
+    title: 'Actividad',
+    items: [
+      { key: 'seguimiento', label: 'Seguimiento', icon: 'notifications' },
+      { key: 'descargas', label: 'Descargas', icon: 'download' },
+    ],
+  },
+  {
+    title: 'Herramientas',
+    items: [
+      { key: 'disk', label: 'Disco', icon: 'hard_drive' },
+      { key: 'files', label: 'Archivos', icon: 'folder' },
+      { key: 'renombrar', label: 'Renombrar', icon: 'label' },
+      { key: 'duplicados', label: 'Duplicados', icon: 'difference' },
+      { key: 'mixer', label: 'Media Mixer', icon: 'tune' },
+    ],
+  },
+  {
+    title: 'Sistema',
+    items: [{ key: 'config', label: 'Configuración', icon: 'settings' }],
+  },
 ]
 
 const NAV_SYSTEM: NavItem[] = [
@@ -45,65 +71,117 @@ interface Props {
   children?: ReactNode
   /** Present only when a login account protects the panel. */
   onLogout?: () => void
+  open?: boolean
+  onClose?: () => void
 }
 
-export function Sidebar({ active, onNavigate, developer, hidden = [], onLogout }: Props) {
-  const visibleItems = NAV_ITEMS.filter((item) => !hidden.includes(item.key))
+export function Sidebar({
+  active,
+  onNavigate,
+  developer,
+  hidden = [],
+  onLogout,
+  open = false,
+  onClose,
+}: Props) {
+  useEffect(() => {
+    if (!open || !onClose) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose?.()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
+  const visibleSections = NAV_SECTIONS
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !hidden.includes(item.key)),
+    }))
+    .filter((section) => section.items.length > 0)
+  function handleNavClick(page: Page) {
+    onNavigate(page)
+    onClose?.()
+  }
+
   return (
-    <aside className="sidebar">
-      <div className="sb-header">
-        <div className="sb-brand">Flow<span>Controller</span></div>
-        <div className="sb-tagline">Gestor Multimedia</div>
-        <div className="sb-version">{APP_VERSION_LABEL}</div>
-      </div>
-
-      <nav className="sb-nav">
-        <div className="sb-section">Principal</div>
-        {visibleItems.map((item) => (
-          <a
-            key={item.key}
-            href={PAGE_PATHS[item.key]}
-            className={`sb-link ${active === item.key ? 'active' : ''}`}
-            onClick={(e) => { e.preventDefault(); onNavigate(item.key) }}
-          >
-            <Icon name={item.icon} size={20} className="sb-icon" />
-            {item.label}
-          </a>
-        ))}
-
-        {developer && (
-          <>
-            <div className="sb-section">Desarrollo</div>
-            {NAV_SYSTEM.map((item) => (
-              <a
-                key={item.key}
-                href={PAGE_PATHS[item.key]}
-                className={`sb-link ${active === item.key ? 'active' : ''}`}
-                onClick={(e) => { e.preventDefault(); onNavigate(item.key) }}
-              >
-                <Icon name={item.icon} size={20} className="sb-icon" />
-                {item.label}
-              </a>
-            ))}
-          </>
-        )}
-      </nav>
-
-      {onLogout && (
-        <div className="sb-actions">
-          <button type="button" className="sb-action" onClick={onLogout}>
-            <Icon name="logout" size={18} /> Cerrar sesión
-          </button>
-        </div>
+    <>
+      {open && onClose && (
+        <div className="sidebar-backdrop" aria-hidden="true" onClick={onClose} />
       )}
-
-      <div className="sb-footer">
-        <div className="sb-avatar">FC</div>
-        <div className="sb-user-info">
-          <div className="sb-user-name">Flow Controller</div>
-          <div className="sb-user-role">Home Server</div>
+      <aside className={open ? 'sidebar open' : 'sidebar'} aria-label="Menú lateral">
+        <div className="sb-header">
+          <div className="sb-header-text">
+            <div className="sb-brand">Flow<span>Controller</span></div>
+            <div className="sb-tagline">Gestor Multimedia</div>
+            <div className="sb-version">{APP_VERSION_LABEL}</div>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              className="sb-close"
+              onClick={onClose}
+              aria-label="Cerrar menú"
+            >
+              <Icon name="close" size={18} />
+            </button>
+          )}
         </div>
-      </div>
-    </aside>
+
+        <nav className="sb-nav" aria-label="Navegación principal">
+          {visibleSections.map((section) => (
+            <div key={section.title} className="sb-group">
+              <div className="sb-section">{section.title}</div>
+              {section.items.map((item) => (
+                <a
+                  key={item.key}
+                  href={PAGE_PATHS[item.key]}
+                  className={`sb-link ${active === item.key ? 'active' : ''}`}
+                  aria-current={active === item.key ? 'page' : undefined}
+                  onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
+                >
+                  <Icon name={item.icon} size={20} className="sb-icon" />
+                  {item.label}
+                </a>
+              ))}
+            </div>
+          ))}
+
+          {developer && (
+            <div className="sb-group">
+              <div className="sb-section">Desarrollo</div>
+              {NAV_SYSTEM.map((item) => (
+                <a
+                  key={item.key}
+                  href={PAGE_PATHS[item.key]}
+                  className={`sb-link ${active === item.key ? 'active' : ''}`}
+                  aria-current={active === item.key ? 'page' : undefined}
+                  onClick={(e) => { e.preventDefault(); handleNavClick(item.key) }}
+                >
+                  <Icon name={item.icon} size={20} className="sb-icon" />
+                  {item.label}
+                </a>
+              ))}
+            </div>
+          )}
+        </nav>
+
+        {onLogout && (
+          <div className="sb-actions">
+            <button type="button" className="sb-action" onClick={onLogout}>
+              <Icon name="logout" size={18} /> Cerrar sesión
+            </button>
+          </div>
+        )}
+
+        <div className="sb-footer">
+          <div className="sb-avatar">FC</div>
+          <div className="sb-user-info">
+            <div className="sb-user-name">Flow Controller</div>
+            <div className="sb-user-role">Home Server</div>
+          </div>
+        </div>
+      </aside>
+    </>
   )
 }

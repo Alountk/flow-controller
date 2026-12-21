@@ -15,7 +15,6 @@ Schema changes go through ``PRAGMA user_version`` so future migrations — a
 rewrite.
 """
 
-import json
 import logging
 import os
 import sqlite3
@@ -23,8 +22,15 @@ import threading
 import time
 from pathlib import Path
 
-from domain.library_class import RESOLUTIONS, copy_matches, overlaps
-from infrastructure import credentials
+from infrastructure import (
+    history_auto_copy,
+    history_indexers,
+    history_movie_classes,
+    history_operations,
+    history_own_grabs,
+    history_probes,
+    history_renames,
+)
 
 log = logging.getLogger("flow-controller")
 
@@ -111,6 +117,7 @@ CREATE TABLE IF NOT EXISTS own_grabs (
     client_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_own_grabs_title ON own_grabs (source, movie_id, episode_id);
+CREATE INDEX IF NOT EXISTS idx_own_grabs_grabbed_at ON own_grabs (grabbed_at DESC);
 -- v4: the "first time we saw this candidate in this condition" reference. Same
 -- migration discipline as v2/v3: `CREATE TABLE IF NOT EXISTS` inside the script
 -- `init_db` runs on every start, so a real v3 file gains the table with no ALTER
@@ -266,14 +273,6 @@ CREATE TABLE IF NOT EXISTS movie_classes (
 );
 """
 
-# Columns mirrored from the in-memory op. Kept explicit so an unexpected key
-# cannot silently reshape the table.
-_COLUMNS = (
-    "id", "type", "name", "src", "dst", "status", "detail", "import_status",
-    "arr_source", "movie_id", "series_id", "size_bytes", "copied_bytes",
-    "files_total", "files_done", "created_at", "started_at", "finished_at",
-)
-
 _conn: sqlite3.Connection | None = None
 _lock = threading.RLock()
 
@@ -358,75 +357,18 @@ def init_db(path: Path | None = None) -> None:
 
 def record_operation(op: dict) -> None:
     """Insert or update one operation. Missing fields default sensibly."""
-    with _lock:
-        if _conn is None:
-            return
-        row = {column: op.get(column) for column in _COLUMNS}
-        row["id"] = str(row["id"] or "")
-        if not row["id"]:
-            return
-        row["type"] = row["type"] or "copy"
-        row["name"] = row["name"] or ""
-        row["src"] = row["src"] or ""
-        row["dst"] = row["dst"] or ""
-        row["status"] = row["status"] or "pending"
-        row["created_at"] = row["created_at"] or 0
-        # A finished operation gets an end timestamp unless one is already set.
-        if row["status"] in ("done", "failed", "cancelled") and not row["finished_at"]:
-            row["finished_at"] = time.time()
-
-        placeholders = ", ".join(f":{c}" for c in _COLUMNS)
-        # COALESCE keeps a stored value when the incoming one is NULL, so a
-        # partial update can never silently wipe data (for example dropping the
-        # movie_id that links the operation to its library entry). The live op
-        # dict is always complete today; this guards the next caller.
-        updates = ", ".join(
-            f"{c}=COALESCE(excluded.{c}, operations.{c})" for c in _COLUMNS if c != "id"
-        )
-        try:
-            _conn.execute(
-                f"INSERT INTO operations ({', '.join(_COLUMNS)}) VALUES ({placeholders}) "
-                f"ON CONFLICT(id) DO UPDATE SET {updates}",
-                row,
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not record operation %s: %s", row["id"], exc)
+    history_operations.record(_conn, _lock, op)
 
 
 def recent_operations(limit: int = 10, offset: int = 0, status: str | None = None) -> list[dict]:
     """Most recent operations, newest first."""
-    with _lock:
-        if _conn is None:
-            return []
-        sql = "SELECT * FROM operations"
-        params: list = []
-        if status:
-            sql += " WHERE status = ?"
-            params.append(status)
-        sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-        try:
-            return [dict(row) for row in _conn.execute(sql, params).fetchall()]
-        except sqlite3.Error as exc:
-            log.warning("Could not read operation history: %s", exc)
-            return []
+    return history_operations.recent(_conn, _lock, limit, offset, status)
 
 
 def get_operation(op_id: str) -> dict | None:
     """One operation by id, or None. How the complete-route reaches a row whose
     in-memory queue died with the process."""
-    with _lock:
-        if _conn is None:
-            return None
-        try:
-            row = _conn.execute(
-                "SELECT * FROM operations WHERE id = ?", (str(op_id),)
-            ).fetchone()
-            return dict(row) if row else None
-        except sqlite3.Error as exc:
-            log.warning("Could not read operation %s: %s", op_id, exc)
-            return None
+    return history_operations.get(_conn, _lock, op_id)
 
 
 # ── Auto-copy idempotency markers ────────────────────────────────────────────
@@ -454,7 +396,7 @@ def get_operation(op_id: str) -> dict | None:
 #: Before this, `is_auto_copy_handled` returned True for ANY row. The driver
 #: (T6) needs the distinction, so the semantics were corrected here. The driver
 #: owns the labels it writes for the other two outcomes.
-DECISION_ACTIONED = "copy"
+DECISION_ACTIONED = history_auto_copy.DECISION_ACTIONED
 
 
 def mark_auto_copy(
@@ -471,27 +413,9 @@ def mark_auto_copy(
     proposal made under safe mode (`DECISION_PROPOSED`) or a failed dispatch
     (`DECISION_FAILED`); only the first counts as handled when read back.
     """
-    if not key:
-        return
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO auto_copy_handled "
-                "(key, source, title, decision, reason, handled_at) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET "
-                "    source=excluded.source, "
-                "    title=COALESCE(excluded.title, auto_copy_handled.title), "
-                "    decision=excluded.decision, "
-                "    reason=COALESCE(excluded.reason, auto_copy_handled.reason), "
-                "    handled_at=excluded.handled_at",
-                (key, source, title, decision, reason, time.time()),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not mark auto-copy %s: %s", key, exc)
+    history_auto_copy.mark(
+        _conn, _lock, key, source=source, title=title, decision=decision, reason=reason
+    )
 
 
 def is_auto_copy_handled(key: str) -> bool:
@@ -506,20 +430,7 @@ def is_auto_copy_handled(key: str) -> bool:
     handled", whose worst case is a repeated copy. Reporting True would silently
     skip a copy that is actually due.
     """
-    if not key:
-        return False
-    with _lock:
-        if _conn is None:
-            return False
-        try:
-            row = _conn.execute(
-                "SELECT 1 FROM auto_copy_handled WHERE key = ? AND decision = ?",
-                (key, DECISION_ACTIONED),
-            ).fetchone()
-            return row is not None
-        except sqlite3.Error as exc:
-            log.warning("Could not read auto-copy marker %s: %s", key, exc)
-            return False
+    return history_auto_copy.is_handled(_conn, _lock, key)
 
 
 # ── Own-grab registry (T5) ───────────────────────────────────────────────────
@@ -539,95 +450,13 @@ def is_auto_copy_handled(key: str) -> bool:
 
 
 def list_own_grabs(since: float, limit: int = 200) -> list[dict]:
-    """Own-grab rows grabbed at or after `since`, newest first, as plain dicts.
-
-    `since` bounds the read: a trace's `date` is fixed at the arr's grab instant,
-    so a grab the app launched can still be matched hours later, and the caller
-    chooses how far back that is worth loading. Degrades to [] when the store is
-    unavailable — the caller treats that as "no grab is provably ours", and the
-    policy then skips instead of copying something nobody asked for (D3).
-    """
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                "SELECT * FROM own_grabs WHERE grabbed_at >= ? "
-                "ORDER BY grabbed_at DESC LIMIT ?",
-                (since, limit),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read own grabs: %s", exc)
-            return []
+    """Own-grab rows grabbed at or after `since`, newest first, as plain dicts."""
+    return history_own_grabs.list_grabs(_conn, _lock, since, limit)
 
 
 def own_grabs_latest_rows(since: float) -> dict[tuple[str, str, int], dict]:
-    """Newest own-grab row per title, carrying both WHEN and WHERE.
-
-    The single reader behind every own-grab mark. It returns full rows rather
-    than only the instant so a surface can render the date and the destination
-    from ONE row: mixing a date from one grab with a folder from another is the
-    exact wrong answer this shape makes impossible.
-
-    There is deliberately NO ``LIMIT``: the sibling reader `list_own_grabs` caps
-    at 200 rows, and applying a cap here would silently drop marks for every
-    title past it. A dropped mark reads as "never requested", which is a wrong
-    answer on screen, and a wrong answer is worse than a slower query. The
-    result is bounded by how many distinct titles were grabbed in the window,
-    not by the raw number of grabs.
-
-    Keys are ``(source, kind, id)`` with ``kind`` in ``{"movie", "episode",
-    "series"}``. The kind is part of the key because a movie, an episode and a
-    series can carry the same numeric id and must not collide.
-
-    One row can contribute MORE THAN ONE key: an episode grab records both the
-    episode and its series, because the "Todas" tab shows series cards and a
-    series card has to read "we asked for something from this series". Rows are
-    read oldest-first and a later row overwrites an earlier one, so the series
-    mark is the newest episode grab for that series even though one series is a
-    single key shared by many episodes; `id` breaks same-instant ties so the
-    winner is deterministic.
-
-    A row with no movie, episode or series id cannot be keyed and is skipped.
-
-    Degrades to ``{}`` when the store is unavailable: the caller treats that as
-    "no marks", which is the safe direction — an unmarked card is the status quo
-    and never a claim that the title was not requested.
-    """
-    with _lock:
-        if _conn is None:
-            return {}
-        try:
-            rows = _conn.execute(
-                "SELECT source, movie_id, episode_id, series_id, "
-                "       grabbed_at, destination "
-                "FROM own_grabs WHERE grabbed_at >= ? "
-                "ORDER BY grabbed_at ASC, id ASC",
-                (since,),
-            ).fetchall()
-        except sqlite3.Error as exc:
-            log.warning("Could not read own grab marks: %s", exc)
-            return {}
-
-    marks: dict[tuple[str, str, int], dict] = {}
-    for row in rows:
-        source = row["source"]
-        grabbed_at = float(row["grabbed_at"])
-        destination = row["destination"]
-        keys: list[tuple[str, str, int]] = []
-        # movie_id wins when both are set, matching how the app records a grab:
-        # a movie grab carries no episode.
-        if row["movie_id"] is not None:
-            keys.append((source, "movie", int(row["movie_id"])))
-        elif row["episode_id"] is not None:
-            keys.append((source, "episode", int(row["episode_id"])))
-        # Independent of the branch above: an episode grab also marks its series.
-        if row["series_id"] is not None:
-            keys.append((source, "series", int(row["series_id"])))
-        for key in keys:
-            marks[key] = {"grabbed_at": grabbed_at, "destination": destination}
-    return marks
+    """Newest own-grab row per title, carrying both WHEN and WHERE."""
+    return history_own_grabs.latest_rows(_conn, _lock, since)
 
 
 def own_grabs_latest_map(
@@ -635,73 +464,15 @@ def own_grabs_latest_map(
     *,
     rows: dict[tuple[str, str, int], dict] | None = None,
 ) -> dict[tuple[str, str, int], float]:
-    """Latest own-grab instant per title, for callers that only need the date.
-
-    A projection of `own_grabs_latest_rows`, not a second query, so the instant
-    and the destination a surface renders can never come from two different
-    rows. Pass `rows` when the caller already read them (a route that also
-    renders the destination) so one request reads the store once instead of
-    twice; the default re-reads for the date-only callers.
-    """
+    """Latest own-grab instant per title, for callers that only need the date."""
     if rows is None:
         rows = own_grabs_latest_rows(since)
     return {key: row["grabbed_at"] for key, row in rows.items()}
 
 
 def own_grabs_for(source: str, kind: str, item_id: int) -> list[dict]:
-    """Every own-grab row for ONE title, oldest first, as plain dicts.
-
-    The full history behind a single mark: a movie can have been grabbed at
-    1080p into the library and later at 2160p into `path_4k`, and a surface
-    answering "what do we already have?" must see BOTH — collapsing to the
-    newest row would hide the first grab, and a missing grab reads as "we
-    never downloaded this", which authorizes downloading it again. The reader
-    returns full rows rather than a projection because the caller renders
-    `quality`, `destination` and `grabbed_at` from the SAME row, for the reason
-    `own_grabs_latest_rows` gives: mixing a field from one grab with a field
-    from another is exactly the wrong answer that shape makes impossible.
-
-    Keyed identically to `own_grabs_latest_rows`: ``(source, kind, id)`` with
-    ``kind`` in ``{"movie", "episode", "series"}``. ``movie_id`` wins when a
-    row somehow carries both ids, and a series key matches every episode grab
-    of that series — so a row is findable under exactly the keys that reader
-    would assign it, and the two surfaces can never disagree about which rows
-    belong to a title. An unknown ``kind`` raises ValueError: returning ``[]``
-    would claim "never grabbed", and that is the wrong answer a typo must not
-    be able to produce.
-
-    There is deliberately NO ``LIMIT`` and NO time window: every other reader
-    bounds its read (`list_own_grabs` caps at 200 rows, the mark readers bound
-    themselves to a lookback), and any bound here would silently drop a grab
-    of THIS title. A dropped grab reads as "we never downloaded this" — the
-    wrong answer that lets someone download it twice. The result is bounded by
-    how many times this title was grabbed, which is small.
-
-    Degrades to ``[]`` when the store is unavailable or the read fails, like
-    every other reader here — never raises.
-    """
-    column = {
-        "movie": "movie_id = ?",
-        # `movie_id` wins when both are set, matching the keying above: a row
-        # keyed as a movie must not ALSO surface under an episode key.
-        "episode": "movie_id IS NULL AND episode_id = ?",
-        "series": "series_id = ?",
-    }.get(kind)
-    if column is None:
-        raise ValueError(f"unknown own-grab kind: {kind!r}")
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                f"SELECT * FROM own_grabs WHERE source = ? AND {column} "
-                "ORDER BY grabbed_at ASC, id ASC",
-                (source, item_id),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read own grabs for %s/%s/%s: %s", source, kind, item_id, exc)
-            return []
+    """Every own-grab row for ONE title, oldest first, as plain dicts."""
+    return history_own_grabs.list_for(_conn, _lock, source, kind, item_id)
 
 
 def record_own_grab(
@@ -719,56 +490,23 @@ def record_own_grab(
     client_name: str = "",
     client_hash: str = "",
 ) -> None:
-    """Record one grab this app launched. Best-effort: never raises.
-
-    `guid` is audit only: the release guid cannot be matched against the arr's
-    history (see the schema comment). Matching is by title id + time.
-
-    `destination` is the folder the user picked for THIS release, or ``None``
-    for the arr's library. ``None``/NULL is the whole "library" meaning — there
-    is deliberately no sentinel string, so a later reader can treat a missing
-    value as the default without decoding a magic word. The route validates the
-    path before it reaches here; this writer only stores it.
-
-    `quality` is Radarr's quality name for the grabbed release. ``None`` means
-    unknown and MUST stay unknown: substituting a guess would put it in a
-    filename later, which is far harder to notice than an empty cell.
-
-    ``direct`` marks a download added straight to the client under this app's
-    own category: the arr never saw it. ``client_name``/``client_hash`` are how
-    the client will know it — the trace builder joins the client's torrent on
-    them, because no arr history row will ever exist for it.
-    """
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO own_grabs "
-                "(source, movie_id, episode_id, series_id, guid, indexer_id, "
-                " grabbed_at, destination, quality, direct, client_name, client_hash) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    source,
-                    movie_id,
-                    episode_id,
-                    series_id,
-                    guid or "",
-                    indexer_id or 0,
-                    time.time() if grabbed_at is None else grabbed_at,
-                    destination or None,
-                    quality or None,
-                    1 if direct else 0,
-                    client_name or None,
-                    client_hash or None,
-                ),
-            )
-            _conn.commit()
-        except (sqlite3.Error, TypeError, ValueError) as exc:
-            # Broader than the other writers on purpose: the caller is a request
-            # handler that has ALREADY grabbed successfully, so an escaping error
-            # would turn a completed grab into an HTTP 500.
-            log.warning("Could not record own grab (%s/%s): %s", source, guid, exc)
+    """Record one grab this app launched. Best-effort: never raises."""
+    history_own_grabs.record(
+        _conn,
+        _lock,
+        source,
+        movie_id=movie_id,
+        episode_id=episode_id,
+        series_id=series_id,
+        guid=guid,
+        indexer_id=indexer_id,
+        grabbed_at=grabbed_at,
+        destination=destination,
+        quality=quality,
+        direct=direct,
+        client_name=client_name,
+        client_hash=client_hash,
+    )
 
 
 # ── First-seen reference for the grace window (T10) ──────────────────────────
@@ -864,31 +602,7 @@ def note_auto_copy_seen(
     window just started", so the caller waits instead of acting — the safe
     direction, because acting on a missing reference would race the arr (D2).
     """
-    when = time.time() if seen_at is None else seen_at
-    if not key:
-        return when
-    with _lock:
-        if _conn is None:
-            return when
-        try:
-            row = _conn.execute(
-                "INSERT INTO auto_copy_seen (key, stage, first_seen_at) "
-                "VALUES (?, ?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET "
-                "    first_seen_at = CASE "
-                "        WHEN auto_copy_seen.stage = excluded.stage "
-                "        THEN auto_copy_seen.first_seen_at "
-                "        ELSE excluded.first_seen_at "
-                "    END, "
-                "    stage = excluded.stage "
-                "RETURNING first_seen_at",
-                (key, stage, when),
-            ).fetchone()
-            _conn.commit()
-            return float(row[0])
-        except sqlite3.Error as exc:
-            log.warning("Could not note auto-copy first seen %s: %s", key, exc)
-            return when
+    return history_auto_copy.note_seen(_conn, _lock, key, stage, seen_at=seen_at)
 
 
 # ── Decision-transition log (T7) ─────────────────────────────────────────────
@@ -910,18 +624,7 @@ def latest_auto_copy_decisions() -> dict[str, str]:
     every candidate as new, and because the writer is a no-op too, nothing is
     silently lost by the missing map.
     """
-    with _lock:
-        if _conn is None:
-            return {}
-        try:
-            rows = _conn.execute(
-                "SELECT key, decision FROM auto_copy_log "
-                "WHERE id IN (SELECT MAX(id) FROM auto_copy_log GROUP BY key)"
-            ).fetchall()
-            return {row["key"]: row["decision"] for row in rows}
-        except sqlite3.Error as exc:
-            log.warning("Could not read last auto-copy decisions: %s", exc)
-            return {}
+    return history_auto_copy.latest_decisions(_conn, _lock)
 
 
 def log_auto_copy_decision(
@@ -945,27 +648,9 @@ def log_auto_copy_decision(
     the sweep's batched read uses — while the writer keeps its own check so its
     contract holds for any caller.
     """
-    if not key:
-        return
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO auto_copy_log (key, source, title, decision, reason, at) "
-                "SELECT ?, ?, ?, ?, ?, ? "
-                "WHERE NOT EXISTS ("
-                "    SELECT 1 FROM ("
-                "        SELECT key, decision FROM auto_copy_log "
-                "        WHERE id IN (SELECT MAX(id) FROM auto_copy_log GROUP BY key)"
-                "    ) AS latest "
-                "    WHERE latest.key = ? AND latest.decision = ?"
-                ")",
-                (key, source, title, decision, reason, time.time(), key, decision),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not log auto-copy decision %s: %s", key, exc)
+    history_auto_copy.log_decision(
+        _conn, _lock, key, source=source, title=title, decision=decision, reason=reason
+    )
 
 
 def recent_auto_copy_log(limit: int = 20) -> list[dict]:
@@ -976,19 +661,7 @@ def recent_auto_copy_log(limit: int = 20) -> list[dict]:
     to ``[]`` when the store is unavailable; the endpoint reports that honestly
     instead of turning it into a 500.
     """
-    limit = max(1, min(int(limit), 200))
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                "SELECT * FROM auto_copy_log ORDER BY at DESC, id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read auto-copy log: %s", exc)
-            return []
+    return history_auto_copy.recent_log(_conn, _lock, limit)
 
 
 def store_available() -> bool:
@@ -1050,22 +723,7 @@ def save_probe_result(path: str, probe: dict) -> None:
 
     Best-effort: a vanished file or a down store drops the record silently.
     """
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            stat = os.stat(path)
-        except OSError:
-            return
-        try:
-            _conn.execute(
-                "INSERT OR REPLACE INTO probe_results (path, mtime, size, probe_json, analyzed_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (path, stat.st_mtime, stat.st_size, json.dumps(probe), time.time()),
-            )
-            _conn.commit()
-        except (sqlite3.Error, TypeError, ValueError) as exc:
-            log.warning("Could not persist probe result %s: %s", path, exc)
+    history_probes.save(_conn, _lock, path, probe)
 
 
 def get_probe_result(path: str) -> dict | None:
@@ -1073,29 +731,7 @@ def get_probe_result(path: str) -> dict | None:
 
     Stale, missing and corrupt rows answer None — the caller re-probes.
     """
-    with _lock:
-        if _conn is None:
-            return None
-        try:
-            stat = os.stat(path)
-        except OSError:
-            return None
-        try:
-            row = _conn.execute(
-                "SELECT mtime, size, probe_json FROM probe_results WHERE path = ?",
-                (path,),
-            ).fetchone()
-        except sqlite3.Error as exc:
-            log.warning("Could not read probe result %s: %s", path, exc)
-            return None
-        # Exact == is the staleness test on purpose: float64 mtime and int size
-        # roundtrip REAL/INTEGER unchanged, so any difference is a real change.
-        if row is None or row["mtime"] != stat.st_mtime or row["size"] != stat.st_size:
-            return None
-        try:
-            return json.loads(row["probe_json"])
-        except (json.JSONDecodeError, TypeError, ValueError):
-            return None
+    return history_probes.get(_conn, _lock, path)
 
 
 # ── indexers — the direct Torznab registry («indexadores-directos» T3) ────────
@@ -1108,94 +744,9 @@ def get_probe_result(path: str) -> dict | None:
 # response. No public/list path returns a raw key — that is pinned by tests.
 
 
-def _seal_api_key(raw: str) -> tuple[str, str]:
-    """The stored form of a key and the per-row salt it was sealed with.
-
-    Generic `credentials.py` primitives (the HANDOFF #209 precedent). Without
-    `FC_SECRET` nothing is encrypted — exactly what `prepare_for_storage`
-    chooses — and the key still never leaves in a response, because the mask
-    is independent of the cipher. The salt is per-row, like a password
-    hash's: the registry must not touch `settings.json` (S2), so it cannot
-    borrow `ensure_encryption_salt`'s salt from there either.
-    """
-    if not raw:
-        return "", ""
-    secret = credentials.encryption_secret()
-    if not secret:
-        return raw, ""
-    salt = credentials.new_salt()
-    return credentials.encrypt_secret(raw, secret, salt), salt
-
-
-def _open_api_key(stored: str, salt: str) -> str | None:
-    """The plaintext key, `""` when there is none, `None` when unreadable.
-
-    `None` rather than a wrong value: a rotated `FC_SECRET` must surface as
-    "cannot decrypt", never as a credential sent to an indexer — the
-    `decrypt_secret` contract, where `None` forces the caller to decide.
-    A legacy plaintext row (written before any secret existed) stays
-    readable, same as `prepare_for_use`.
-    """
-    if not stored:
-        return ""
-    if not credentials.is_encrypted(stored):
-        return stored
-    return credentials.decrypt_secret(stored, credentials.encryption_secret(), salt)
-
-
-def _mask_api_key(raw: str | None) -> str:
-    """The `routes/settings.py:122-128` mask: `****` plus the last characters.
-
-    `None` (unreadable ciphertext) masks as a plain `****`: the UI may show
-    that a key EXISTS, never anything derived from what is stored.
-    """
-    if raw is None:
-        return "****"
-    if not raw:
-        return ""
-    return "****" + raw[-4:] if len(raw) > 4 else "****"
-
-
-def _indexer_public(row: sqlite3.Row) -> dict:
-    """One row as every API consumer may see it: key masked, fields explicit.
-
-    The dict is built key by key on purpose — a `dict(row)` would let a
-    future column (a second secret, a token) leak into responses by default.
-    """
-    return {
-        "id": row["id"],
-        "name": row["name"],
-        "url": row["url"],
-        "api_key": _mask_api_key(_open_api_key(row["api_key"] or "", row["key_salt"] or "")),
-        "categories": row["categories"] or "",
-        "enabled": int(row["enabled"] or 0),
-        "created_at": row["created_at"],
-        "updated_at": row["updated_at"],
-    }
-
-
-def _indexer_raw_row(row: sqlite3.Row) -> dict:
-    """One row as the CALL path needs it — plaintext key included."""
-    return {
-        "id": row["id"],
-        "name": row["name"],
-        "url": row["url"],
-        "api_key": _open_api_key(row["api_key"] or "", row["key_salt"] or ""),
-        "categories": row["categories"] or "",
-    }
-
-
 def indexers_list() -> list[dict]:
     """Every registered indexer, api_key MASKED — the public view."""
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute("SELECT * FROM indexers ORDER BY id").fetchall()
-            return [_indexer_public(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read indexers: %s", exc)
-            return []
+    return history_indexers.list_public(_conn, _lock)
 
 
 def indexer_create(
@@ -1205,31 +756,8 @@ def indexer_create(
     categories: str = "",
     enabled: int = 1,
 ) -> dict | None:
-    """Register one indexer and answer its MASKED row, or `None`.
-
-    `None` means the row was not written (store down or SQL failure); the
-    route turns that into an honest 503 instead of claiming a save.
-    """
-    stored, salt = _seal_api_key(api_key)
-    now = time.time()
-    with _lock:
-        if _conn is None:
-            return None
-        try:
-            cursor = _conn.execute(
-                "INSERT INTO indexers "
-                "(name, url, api_key, key_salt, categories, enabled, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (name, url, stored, salt, categories, 1 if enabled else 0, now, now),
-            )
-            _conn.commit()
-            row = _conn.execute(
-                "SELECT * FROM indexers WHERE id = ?", (cursor.lastrowid,)
-            ).fetchone()
-            return _indexer_public(row) if row is not None else None
-        except sqlite3.Error as exc:
-            log.warning("Could not create indexer %s: %s", name, exc)
-            return None
+    """Register one indexer and answer its MASKED row, or `None`."""
+    return history_indexers.create(_conn, _lock, name, url, api_key, categories, enabled)
 
 
 def indexer_update(
@@ -1241,94 +769,27 @@ def indexer_update(
     categories: str | None = None,
     enabled: int | None = None,
 ) -> dict | None:
-    """Partial update, answering the MASKED row (or `None`).
-
-    `api_key=None` keeps the stored key — the empty/masked-keep rule lives in
-    the route, here "not given" simply means untouched. Passing one re-seals
-    it with a fresh salt. The column names below are this module's own
-    literals, never caller input, so the f-string cannot be an injection.
-    """
-    fields: dict[str, object] = {}
-    if name is not None:
-        fields["name"] = name
-    if url is not None:
-        fields["url"] = url
-    if categories is not None:
-        fields["categories"] = categories
-    if enabled is not None:
-        fields["enabled"] = 1 if enabled else 0
-    if api_key is not None:
-        stored, salt = _seal_api_key(api_key)
-        fields["api_key"] = stored
-        fields["key_salt"] = salt
-    with _lock:
-        if _conn is None:
-            return None
-        try:
-            if _conn.execute(
-                "SELECT id FROM indexers WHERE id = ?", (indexer_id,)
-            ).fetchone() is None:
-                return None
-            assignments = [f"{column} = ?" for column in fields]
-            assignments.append("updated_at = ?")
-            params = [*fields.values(), time.time(), indexer_id]
-            _conn.execute(
-                f"UPDATE indexers SET {', '.join(assignments)} WHERE id = ?", params
-            )
-            _conn.commit()
-            row = _conn.execute(
-                "SELECT * FROM indexers WHERE id = ?", (indexer_id,)
-            ).fetchone()
-            return _indexer_public(row) if row is not None else None
-        except sqlite3.Error as exc:
-            log.warning("Could not update indexer %s: %s", indexer_id, exc)
-            return None
+    """Partial update, answering the MASKED row (or `None`)."""
+    return history_indexers.update(
+        _conn,
+        _lock,
+        indexer_id,
+        name=name,
+        url=url,
+        api_key=api_key,
+        categories=categories,
+        enabled=enabled,
+    )
 
 
 def indexer_delete(indexer_id: int) -> bool:
     """Drop one indexer. `False` when there was nothing to drop."""
-    with _lock:
-        if _conn is None:
-            return False
-        try:
-            cursor = _conn.execute("DELETE FROM indexers WHERE id = ?", (indexer_id,))
-            _conn.commit()
-            return cursor.rowcount > 0
-        except sqlite3.Error as exc:
-            log.warning("Could not delete indexer %s: %s", indexer_id, exc)
-            return False
+    return history_indexers.delete(_conn, _lock, indexer_id)
 
 
 def indexers_raw(*, indexer_id: int | None = None) -> list[dict]:
-    """INTERNAL — rows WITH their plaintext api_key: the CALL paths only.
-
-    Without `indexer_id`, the ENABLED rows only — a disabled indexer must
-    never be queried, and this is the list T4 fans searches out to.
-    `indexer_id` is the one deliberate opt-out: the «Probar» button has to
-    work before (re-)enabling, and it answers that single row whatever its
-    state.
-
-    `api_key` is `""` when no key is configured and `None` when stored
-    ciphertext cannot be decrypted (a rotated `FC_SECRET`): callers must
-    treat `None` as a hard failure — never send it, never fall back to the
-    ciphertext. Nothing may build an HTTP response from these rows.
-    """
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            if indexer_id is not None:
-                rows = _conn.execute(
-                    "SELECT * FROM indexers WHERE id = ?", (indexer_id,)
-                ).fetchall()
-            else:
-                rows = _conn.execute(
-                    "SELECT * FROM indexers WHERE enabled = 1 ORDER BY id"
-                ).fetchall()
-            return [_indexer_raw_row(row) for row in rows]
-        except sqlite3.Error as exc:
-            log.warning("Could not read indexers: %s", exc)
-            return []
+    """INTERNAL — rows WITH their plaintext api_key: the CALL paths only."""
+    return history_indexers.list_raw(_conn, _lock, indexer_id=indexer_id)
 
 
 def mark_interrupted() -> int:
@@ -1337,25 +798,7 @@ def mark_interrupted() -> int:
     An operation cannot survive the process that was copying the file, so
     leaving it "running" forever would be a lie. This is the honest record.
     """
-    with _lock:
-        if _conn is None:
-            return 0
-        try:
-            cursor = _conn.execute(
-                "UPDATE operations "
-                "SET status='failed', "
-                "    detail=COALESCE(detail, '') || ' (interrumpida por reinicio)', "
-                "    finished_at=COALESCE(finished_at, ?) "
-                "WHERE status IN ('pending', 'running')",
-                (time.time(),),
-            )
-            _conn.commit()
-            if cursor.rowcount:
-                log.info("Marked %d interrupted operation(s) as failed", cursor.rowcount)
-            return cursor.rowcount
-        except sqlite3.Error as exc:
-            log.warning("Could not mark interrupted operations: %s", exc)
-            return 0
+    return history_operations.mark_interrupted(_conn, _lock)
 
 
 def notice_states(keys: list[tuple[str, str]]) -> dict[tuple[str, str], tuple[int, int]]:
@@ -1416,18 +859,7 @@ def record_rename(
     no está, se avisa en el log y la operación sigue; el renombrado del disco ya
     ocurrió y no se deshace por no poder anotarlo.
     """
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO rename_log (src, dst, movie_id, origin, renamed_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (src, dst, movie_id, origin, time.time()),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not record rename (%s -> %s): %s", src, dst, exc)
+    history_renames.record(_conn, _lock, src, dst, movie_id=movie_id, origin=origin)
 
 
 def recent_renames(limit: int = 200) -> list[dict]:
@@ -1436,29 +868,7 @@ def recent_renames(limit: int = 200) -> list[dict]:
     `exists` se mira aquí y no en la ruta: la vista tiene que decir que el
     destino ya no está en vez de ofrecer abrir una carpeta que no existe (S7).
     """
-    with _lock:
-        if _conn is None:
-            return []
-        try:
-            rows = _conn.execute(
-                "SELECT src, dst, movie_id, origin, renamed_at FROM rename_log "
-                "ORDER BY renamed_at DESC, id DESC LIMIT ?",
-                (int(limit),),
-            ).fetchall()
-        except sqlite3.Error as exc:
-            log.warning("Could not read rename log: %s", exc)
-            return []
-    return [
-        {
-            "src": row[0],
-            "dst": row[1],
-            "movie_id": row[2],
-            "origin": row[3],
-            "renamed_at": float(row[4]),
-            "exists": os.path.isfile(row[1]),
-        }
-        for row in rows
-    ]
+    return history_renames.recent(_conn, _lock, limit)
 
 
 # ── Movie classes — the chips' relation («release-chips» S4) ─────────────────
@@ -1473,122 +883,22 @@ MOVIE_CLASSES_MAX_AGE = 24 * 3600
 
 
 def fetch_movie_classes(paths) -> dict[str, dict]:
-    """`{movie_path: {"verified_at": float, "files": {label: file_path}}}` for
-    the paths that HAVE rows; an absent path is a miss. Unknown labels are
-    dropped, never served — a corrupt row must not light a chip."""
-    wanted = list(paths)
-    if not wanted:
-        return {}
-    out: dict[str, dict] = {}
-    with _lock:
-        if _conn is None:
-            raise sqlite3.Error("movie classes store unavailable")
-        # Chunked: SQLite caps bound parameters per statement.
-        for i in range(0, len(wanted), 400):
-            chunk = wanted[i:i + 400]
-            rows = _conn.execute(
-                "SELECT movie_path, label, file_path, verified_at FROM movie_classes "
-                f"WHERE movie_path IN ({','.join('?' * len(chunk))})",
-                chunk,
-            ).fetchall()
-            for movie_path, label, file_path, verified_at in rows:
-                sentinel = (label, file_path) == ("", "")
-                if not sentinel and (label not in RESOLUTIONS or not file_path):
-                    continue
-                entry = out.setdefault(movie_path, {"verified_at": 0.0, "files": {}})
-                if label:
-                    entry["files"][label] = file_path
-                entry["verified_at"] = max(entry["verified_at"], float(verified_at))
-        return out
+    """`{movie_path: {"verified_at": float, "files": {label: file_path}}}` for cached rows."""
+    return history_movie_classes.fetch(_conn, _lock, paths)
 
 
 def save_movie_classes(movie_path: str, files: dict, *, verified_at: float | None = None) -> None:
-    """Replace `movie_path`'s rows atomically. `files` must map labels in
-    `RESOLUTIONS` to proving paths; an empty mapping stores the sentinel row
-    («verificado sin clases»). Anything else raises ValueError — an unvalidated
-    label is never persisted."""
-    unknown = set(files) - set(RESOLUTIONS)
-    if unknown:
-        raise ValueError(f"unknown movie-class labels: {sorted(unknown)}")
-    stamp = time.time() if verified_at is None else float(verified_at)
-    rows = (
-        [(movie_path, label, files[label], stamp) for label in RESOLUTIONS if label in files]
-        if files
-        else [(movie_path, "", "", stamp)]
-    )
-    with _lock:
-        if _conn is None:
-            raise sqlite3.Error("movie classes store unavailable")
-        try:
-            _conn.execute("DELETE FROM movie_classes WHERE movie_path = ?", (movie_path,))
-            _conn.executemany(
-                "INSERT INTO movie_classes (movie_path, label, file_path, verified_at) "
-                "VALUES (?, ?, ?, ?)",
-                rows,
-            )
-            _conn.commit()
-        except sqlite3.Error:
-            _conn.rollback()
-            raise
+    """Replace `movie_path`'s rows atomically."""
+    history_movie_classes.save(_conn, _lock, movie_path, files, verified_at=verified_at)
 
 
 def invalidate_movie_classes(*paths: str) -> None:
-    """Drop EVERY row of the movies whose relation `paths` may have changed.
-
-    `paths` are the paths a file event just touched, as given. A movie is
-    affected when its folder overlaps one of them (rule: its files changed),
-    when a path its rows CITE does (the provenance was touched), or when one of
-    them is named after its folder (`copy_matches` — a new copy arriving at a
-    routing root, which cites nothing yet). Whole-movie deletes only: a single
-    label row left behind would read later as «verified, that class is absent»
-    and blank a chip. RAISES like `fetch_movie_classes`; the event seam wraps
-    it.
-    """
-    touched = [p for p in paths if p]
-    if not touched:
-        return
-    with _lock:
-        if _conn is None:
-            raise sqlite3.Error("movie classes store unavailable")
-        rows = _conn.execute(
-            "SELECT DISTINCT movie_path, file_path FROM movie_classes"
-        ).fetchall()
-        doomed: set[str] = set()
-        for movie_path, file_path in rows:
-            if movie_path in doomed:
-                continue
-            folder = movie_path.rstrip("/").split("/")[-1]
-            for p in touched:
-                if (
-                    overlaps(movie_path, p)
-                    or (file_path and overlaps(file_path, p))
-                    or copy_matches(folder, p.rstrip("/").split("/")[-1])
-                ):
-                    doomed.add(movie_path)
-                    break
-        dead = sorted(doomed)
-        try:
-            # Chunked: SQLite caps bound parameters per statement.
-            for i in range(0, len(dead), 400):
-                chunk = dead[i:i + 400]
-                _conn.execute(
-                    "DELETE FROM movie_classes WHERE movie_path IN "
-                    f"({','.join('?' * len(chunk))})",
-                    chunk,
-                )
-            if dead:
-                _conn.commit()
-        except sqlite3.Error:
-            _conn.rollback()
-            raise
+    """Drop EVERY row of the movies whose relation `paths` may have changed."""
+    history_movie_classes.invalidate(_conn, _lock, *paths)
 
 
 def invalidate_movie_classes_for(*paths: str) -> None:
-    """The event seam (T8): invalidate after a file event, or nothing.
-
-    NEVER raises — `sqlite3.Error`/`OSError` become a warning and a skip: a
-    cache must never fail the file operation that triggered it.
-    """
+    """The event seam (T8): invalidate after a file event, or nothing."""
     try:
         invalidate_movie_classes(*paths)
     except (sqlite3.Error, OSError) as exc:

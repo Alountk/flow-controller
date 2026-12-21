@@ -1,6 +1,5 @@
-import { useRef, useState, useContext, type ReactNode } from 'react'
+import { useState, useContext } from 'react'
 import { Icon } from '../shared/ui/Icon.tsx'
-import { useDialog } from '../shared/hooks/useDialog.ts'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { EventStreamContext } from '../shared/hooks/useEventStream.ts'
 import { slug } from '../shared/utils/slug.ts'
@@ -11,6 +10,7 @@ import {
   getTask,
   searchTaskSubtitles,
   alternativeLookup,
+  lookupIndexerMovie,
 } from '../shared/api/mixer.ts'
 import type {
   ProbeResult,
@@ -25,9 +25,7 @@ import type {
   AlternativeTitle,
 } from '../shared/api/mixer.ts'
 import { fetchRoots } from '../shared/api/files.ts'
-import { formatSize } from '../shared/hooks/useFilesNavigator.ts'
 import { FileExplorer } from '../shared/ui/FileExplorer.tsx'
-import { apiFetch } from '../shared/api/auth.ts'
 import { toast } from '../shared/utils/toast.ts'
 import { ReleaseSearchModal, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
 import { AlternativeModal } from '../features/alternative/AlternativeModal.tsx'
@@ -35,73 +33,27 @@ import type { MixerLookupResponse } from '../shared/types.ts'
 import './MediaMixer.css'
 import '../shared/ui/atoms.css'
 
-/** S7 — the lookup behind «Buscar en el indexador»: the backend parses the
- *  title from the filename and answers with the in-library movie, if any. */
-async function lookupIndexerMovie(filename: string): Promise<MixerLookupResponse> {
-  const res = await apiFetch('/api/mixer/lookup', {
-    method: 'POST',
-    body: JSON.stringify({ filename }),
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as Record<string, unknown>
-    const msg = (typeof body.detail === 'string' ? body.detail : null) || `HTTP ${res.status}`
-    throw new Error(msg)
-  }
-  return res.json() as Promise<MixerLookupResponse>
-}
+import {
+  LANGUAGE_LABELS,
+  ORDERED_LANGUAGES,
+  baseName,
+  bitmapFamily,
+  channelLabel,
+  codecLabel,
+  defaultOutputName,
+  detailCodec,
+  displayTitle,
+  folderOf,
+  formatBitrate,
+  formatFps,
+  langName,
+} from '../features/mixer/formatters.ts'
+import { CompatibilityStrip, FileCard, ScanFrame } from '../features/mixer/MixerCards.tsx'
+import { FilePicker } from '../features/mixer/FilePicker.tsx'
+
+export { formatBitrate, formatFps, codecLabel, channelLabel }
 
 /* ── Helpers ───────────────────────────────────────────────────────────────── */
-
-/** Compact duration (mockup 11's comparison cards): `1h 55m 42s`. */
-function formatDuration(seconds: number): string {
-  if (!seconds) return '—'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = Math.floor(seconds % 60)
-  const mm = String(m).padStart(2, '0')
-  const ss = String(s).padStart(2, '0')
-  if (h > 0) return `${h}h ${mm}m ${ss}s`
-  if (m > 0) return `${m}m ${ss}s`
-  return `${s}s`
-}
-
-/** Spaced duration (mockup 10's strip): `1 h 55 min 42 s`. */
-function formatDurationLong(seconds: number): string {
-  if (!seconds) return '—'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = Math.floor(seconds % 60)
-  if (h > 0) return `${h} h ${m} min ${s} s`
-  if (m > 0) return `${m} min ${s} s`
-  return `${s} s`
-}
-
-function formatDelta(seconds: number): string {
-  const d = Math.round(Math.abs(seconds))
-  if (d < 60) return `${d} s`
-  return `${Math.floor(d / 60)} min ${d % 60} s`
-}
-
-export function formatBitrate(bps: number): string {
-  if (!bps) return '—'
-  const kbps = bps / 1000
-  if (kbps >= 1000) return `${(kbps / 1000).toFixed(1)} Mbps`
-  return `${Math.round(kbps)} kbps`
-}
-
-export function formatFps(fps: number): string {
-  return fps ? fps.toFixed(3) : '—'
-}
-
-const LANGUAGE_LABELS: Record<string, string> = {
-  spa: 'Castellano', eng: 'Inglés', rus: 'Ruso', cat: 'Catalán',
-  fra: 'Francés', deu: 'Alemán', ita: 'Italiano', por: 'Portugués',
-  jpn: 'Japonés', kor: 'Coreano', zho: 'Chino', und: 'Desconocido',
-}
-
-function langName(code: string): string {
-  return LANGUAGE_LABELS[code] || code.toUpperCase()
-}
 
 /** The 12 LANGUAGE_LABELS options; a probed code outside them stays selectable. */
 function languageOptions(selected: string) {
@@ -113,72 +65,6 @@ function languageOptions(selected: string) {
     : [...options, <option key={selected} value={selected}>{langName(selected)}</option>]
 }
 
-const CODEC_LABELS: Record<string, string> = {
-  h264: 'H.264', hevc: 'HEVC', av1: 'AV1', vp9: 'VP9', mpeg2video: 'MPEG-2',
-  eac3: 'E-AC-3', ac3: 'AC-3', dts: 'DTS', aac: 'AAC', flac: 'FLAC',
-  truehd: 'TrueHD', mp3: 'MP3', opus: 'Opus', vorbis: 'Vorbis',
-}
-
-export function codecLabel(codec: string): string {
-  return CODEC_LABELS[codec.toLowerCase()] || codec.toUpperCase()
-}
-
-export function channelLabel(channels: number): string {
-  const known: Record<number, string> = { 1: '1.0', 2: '2.0', 6: '5.1', 8: '7.1' }
-  return known[channels] || String(channels)
-}
-
-/** `bitmap: hdmv_pgs_subtitle` (T5's `detail`) → the family shown on the chip. */
-function bitmapFamily(codec: string): string {
-  const c = codec.toLowerCase()
-  if (c.includes('pgs')) return 'PGS'
-  if (c.includes('dvd') || c.includes('vobsub')) return 'VobSub'
-  return codec.toUpperCase()
-}
-
-function detailCodec(detail: string): string {
-  const idx = detail.indexOf(':')
-  return idx >= 0 ? detail.slice(idx + 1).trim() : detail.trim()
-}
-
-function baseName(path: string | null): string {
-  return path ? path.split('/').pop() || path : ''
-}
-
-/** The folder a path lives in (S11: «basename + folder» of the replaced file). */
-function folderOf(path: string): string {
-  const idx = path.lastIndexOf('/')
-  return idx <= 0 ? '/' : path.slice(0, idx)
-}
-
-/** The generated name the folder mode opens with: the same pattern the backend
- *  used before this choice existed, so the field starts from something real. */
-function defaultOutputName(videoPath: string, now = new Date()): string {
-  const name = baseName(videoPath)
-  const dot = name.lastIndexOf('.')
-  const stem = dot > 0 ? name.slice(0, dot) : name
-  const ext = dot > 0 ? name.slice(dot) : ''
-  const p = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}T${
-    p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
-  return `${stem}_${stamp}_mixed${ext}`
-}
-
-/** Display-only mirror of the backend's `_title_from_filename` (S7's mockup
- *  line «Busca la película por el título del archivo — …»). The lookup itself
- *  still derives its title server-side. */
-const RELEASE_TAG_RE = /\b(?:2160p|1080p|720p|x26[45]|h26[45]|hevc|web-?dl|webrip|bluray|bdrip|hdtv|dts|aac|ddp?5?[.\s]?1)\b/i
-
-function displayTitle(filename: string): string {
-  const stem = filename.replace(/\.[^.]+$/, '').replace(/[._]/g, ' ').replace(/\s+/g, ' ').trim()
-  const match = RELEASE_TAG_RE.exec(stem)
-  const cut = (match ? stem.slice(0, match.index) : stem).replace(/\s+/g, ' ').trim().replace(/ -$/, '')
-  return cut || stem
-}
-
-/** S2's fixed order: castellano → inglés → ruso → catalán. */
-const ORDERED_LANGUAGES = ['spa', 'eng', 'rus', 'cat']
-
 /* ── State machine ─────────────────────────────────────────────────────────── */
 
 type Phase = 'idle' | 'results'
@@ -186,16 +72,6 @@ type Phase = 'idle' | 'results'
 /* ── S10/T11 — alternative download per slot ─────────────────────────────── */
 
 type AltSlot = 'a' | 'b'
-
-/** What `FilePicker` needs to render its slot's «Buscar y descargar
- *  alternativa» button (S10: per-slot, empty slot only). */
-interface SlotAlternative {
-  /** The OTHER slot holds a file — the only case the button makes sense. */
-  enabled: boolean
-  /** The lookup POST is in flight. */
-  busy: boolean
-  onSearch: () => void
-}
 
 /** The modal the alternative lookup opened (T4/S7): `AlternativeModal`, the
  *  checklist → title → results → download flow over OUR indexadores. The
@@ -212,246 +88,6 @@ interface AltModalState {
   /** T3/S4: Radarr's `originalTitle` from the lookup. */
   originalTitle: string | null
   alternateTitles: AlternativeTitle[]
-}
-
-/* ── File picker (reusable for both panes) ─────────────────────────────────── */
-
-interface FilePickerProps {
-  label: string
-  value: string
-  onSelect: (path: string) => void
-  roots: { path: string; name: string }[]
-  alternative?: SlotAlternative
-}
-
-function FilePicker({ label, value, onSelect, roots, alternative }: FilePickerProps) {
-  const [open, setOpen] = useState(false)
-  // Session memory (F1 pattern): reopening resumes the last visited folder.
-  // The picker starts inside the volume it is labelled with, not on the list.
-  const [lastPath, setLastPath] = useState<string | undefined>(
-    roots[0]?.path || undefined,
-  )
-  const [selected, setSelected] = useState<string | null>(null)
-
-  return (
-    <>
-      <div className="mixer-file-input">
-        <div className="mixer-file-input-head">
-          <span className="mixer-file-badge">{label.slice(-1)}</span>
-          <span className="mixer-file-label">{label}</span>
-          <button className="fm-action-btn" onClick={() => setOpen(true)}>
-            Examinar…
-          </button>
-          {value && (
-            <button className="fm-action-btn" onClick={() => onSelect('')}>
-              Quitar
-            </button>
-          )}
-        </div>
-        <div className="mixer-file-row">
-          <span className="mixer-file-path" title={value || 'Sin seleccionar'}>
-            {value || 'Sin seleccionar'}
-          </span>
-        </div>
-        {/* S10/T11 — the alternative download lives in the SLOT: the button
-            only on an empty slot whose sibling holds the file the title is
-            derived from (L26). S5: no wait state — the post-download is
-            manual (L2), nothing is watched or auto-placed. */}
-        {alternative &&
-          !value &&
-          alternative.enabled && (
-            <button
-              type="button"
-              className="mixer-btn-indexer"
-              disabled={alternative.busy}
-              onClick={alternative.onSearch}
-            >
-              Buscar y descargar alternativa
-            </button>
-          )}
-      </div>
-
-      {open && (
-        <ScanFrame label={`Seleccionar ${label}`} onClose={() => setOpen(false)}>
-          <div className="scan-modal-header">
-            <div className="scan-selected-info">
-              <span className="scan-selected-type"><Icon name="folder_open" size={18} /></span>
-              <strong>Seleccionar {label}</strong>
-            </div>
-            <button className="scan-modal-close" onClick={() => setOpen(false)}>×</button>
-          </div>
-          <div className="scan-modal-body">
-            <div className="scan-controls">
-              <FileExplorer
-                accept="both"
-                rootLabel="Volumen:"
-                onlyVideo
-                initialPath={lastPath}
-                onNavigate={(p) => {
-                  setSelected(null)
-                  setLastPath(p)
-                }}
-                onSelect={setSelected}
-                onConfirm={(p) => {
-                  onSelect(p)
-                  setOpen(false)
-                }}
-              />
-            </div>
-
-            <div className="scan-actions">
-              <button
-                className="action-btn"
-                disabled={!selected}
-                onClick={() => {
-                  if (selected) {
-                    onSelect(selected)
-                    setOpen(false)
-                  }
-                }}
-              >
-                Seleccionar archivo
-              </button>
-            </div>
-          </div>
-        </ScanFrame>
-      )}
-    </>
-  )
-}
-
-/** Backdrop + dialog shell shared by the two pickers; mounts only while open. */
-function ScanFrame({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useDialog(ref, onClose)
-  return (
-    <div
-      className="scan-modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="scan-modal" ref={ref} role="dialog" aria-modal="true" aria-label={label}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-/* ── File cards (mockups 10/11 — the A|B comparison) ───────────────────────── */
-
-function FileCard({ file, label, mismatch }: {
-  file: ProbeFile
-  label: 'A' | 'B'
-  /** fps/duration values the cotejo flagged for this file (red, mockup 11). */
-  mismatch: { fps: boolean; duration: boolean }
-}) {
-  const fps = file.video_tracks[0]?.fps ?? 0
-  return (
-    <div className="mixer-file-card">
-      <div className="mixer-file-card-head">
-        <span className="mixer-file-badge">{label}</span>
-        <span className="mixer-file-card-title">Archivo {label}</span>
-        <span className="mixer-file-format">{file.format}</span>
-      </div>
-      <p className="mixer-file-card-path">{file.path}</p>
-      <div className="mixer-file-meta-grid">
-        <div className="mixer-file-meta-row">
-          <span className="mixer-meta-label">Duración:</span>
-          <span className={`mixer-meta-value ${mismatch.duration ? 'bad' : ''}`}>{formatDurationLong(file.duration)}</span>
-        </div>
-        <div className="mixer-file-meta-row">
-          <span className="mixer-meta-label">FPS:</span>
-          <span className={`mixer-meta-value ${mismatch.fps ? 'bad' : ''}`}>{formatFps(fps)}</span>
-        </div>
-        <div className="mixer-file-meta-row">
-          <span className="mixer-meta-label">Tamaño:</span>
-          <span className="mixer-meta-value">{formatSize(file.size_bytes)}</span>
-        </div>
-        <div className="mixer-file-meta-row">
-          <span className="mixer-meta-label">Streams:</span>
-          <span className="mixer-meta-value">
-            {file.video_tracks.length} vídeo · {file.audio_tracks.length} audio · {(file.subtitle_tracks ?? []).length} subs
-          </span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ── Compatibility strip (S3 — mockups 10 green / 11 red) ──────────────────── */
-
-function warnValue(type: string, value: string | number): string {
-  if (type === 'duration_mismatch') return formatDuration(Number(value))
-  if (type === 'fps_mismatch') return Number(value).toFixed(3)
-  return String(value)
-}
-
-function CompatibilityStrip({ probe, ok }: { probe: ProbeResult; ok: boolean }) {
-  const { file_a, file_b, compatibility } = probe
-  const warnings = compatibility.warnings
-
-  if (ok) {
-    const fpsA = formatFps(file_a.video_tracks[0]?.fps ?? 0)
-    const fpsB = formatFps(file_b.video_tracks[0]?.fps ?? 0)
-    return (
-      <section className="mixer-compat mixer-compat-ok">
-        <div className="mixer-compat-head">
-          <span className="mixer-badge mixer-badge-ok">
-            <span className="mixer-badge-dot" aria-hidden="true" />
-            Compatible
-          </span>
-          <span className="mixer-compat-note">Cotejo temporal y cadencia de fotogramas validado:</span>
-        </div>
-        <div className="mixer-compat-values">
-          <span>{`fps A ${fpsA} · B ${fpsB}`}</span>
-          <span className="mixer-compat-sep">|</span>
-          <span>
-            {`duración A ${formatDurationLong(file_a.duration)} · B ${formatDurationLong(file_b.duration)} `}
-            <span className="mixer-delta">(Δ {formatDelta(file_a.duration - file_b.duration)})</span>
-          </span>
-        </div>
-      </section>
-    )
-  }
-
-  const reasonWarnings = warnings.filter(
-    (w) =>
-      (w.type === 'fps_mismatch' || w.type === 'duration_mismatch') &&
-      (!(compatibility.reasons ?? []).length || (compatibility.reasons ?? []).includes(w.type)),
-  )
-  return (
-    <section className="mixer-compat mixer-compat-bad">
-      <div className="mixer-compat-head">
-        <span className="mixer-badge mixer-badge-bad">
-          <span className="mixer-badge-dot" aria-hidden="true" />
-          No compatible
-        </span>
-        <span className="mixer-compat-note-strong">Cotejo temporal y cadencia de fotogramas fallido</span>
-        <p className="mixer-compat-help">
-          El mezclado se bloquea si los fps no coinciden o la duración difiere demasiado
-        </p>
-      </div>
-      <div className="mixer-compat-cards">
-        {reasonWarnings.map((w, i) => (
-          <div key={i} className="mixer-compare-card">
-            <span className="mixer-compare-label">{w.type === 'fps_mismatch' ? 'fps:' : 'duración:'}</span>
-            <div className="mixer-compare-values">
-              <span>A {warnValue(w.type, w.file_a_value)}</span>
-              <span className="mixer-compat-sep">|</span>
-              <span className="mixer-compare-bad">
-                {`B ${warnValue(w.type, w.file_b_value)}${
-                  w.type === 'duration_mismatch'
-                    ? ` (Δ ${formatDelta(Number(w.file_a_value) - Number(w.file_b_value))})`
-                    : ''
-                }`}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
 }
 
 /* ── Subtitle panel state (S6) ─────────────────────────────────────────────── */

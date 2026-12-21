@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { readCssBundle } from './readCssBundle.ts'
 
 /**
  * El armazón en pantallas estrechas: dos reglas que existen pero no ganan.
@@ -27,7 +28,7 @@ const SOURCES = import.meta.glob('/src/**/*.css', {
 }) as Record<string, string>
 
 const globalCss = SOURCES['/src/styles/global.css'] ?? ''
-const settingsCss = SOURCES['/src/features/settings/Settings.css'] ?? ''
+const settingsCss = readCssBundle('src/features/settings/Settings.css')
 const topbarCss = SOURCES['/src/app/Topbar.css'] ?? ''
 
 /** El bloque `@media (max-width: N)` con su contenido, o cadena vacía. */
@@ -85,5 +86,20 @@ describe('armazón por debajo de 768px', () => {
     // Y dentro del apilado, el raíl deja de tener ancho fijo.
     const narrow = mediaBlock(settingsCss, 1024)
     expect(rule(narrow, '.settings-rail')).toMatch(/width:\s*(100%|auto)/)
+  })
+
+  it('muestra el disparador móvil, el backdrop y mantiene flex en el drawer abierto', () => {
+    const narrow = mediaBlock(globalCss, 768)
+    expect(rule(narrow, '.topbar-menu')).toMatch(/display:\s*inline-flex/)
+    expect(rule(narrow, '.sidebar-backdrop')).toMatch(/display:\s*block/)
+    expect(rule(narrow, '.sidebar.open')).toMatch(/display:\s*flex/)
+    expect(rule(narrow, '.sidebar.open')).toMatch(/height:\s*100dvh/)
+    expect(rule(narrow, '.sidebar.open .sb-close')).toMatch(/display:\s*inline-flex/)
+  })
+
+  it('usa 100dvh en el layout y no declara grid-template-columns muerto en flex', () => {
+    const narrow = mediaBlock(globalCss, 768)
+    expect(rule(globalCss, '.layout')).toMatch(/height:\s*100dvh/)
+    expect(rule(narrow, '.layout')).not.toMatch(/grid-template-columns/)
   })
 })

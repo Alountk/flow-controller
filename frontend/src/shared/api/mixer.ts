@@ -1,5 +1,5 @@
 import { apiFetch } from './auth.ts'
-import type { MixerLanguageCheck } from '../types.ts'
+import type { MixerLanguageCheck, MixerLookupResponse } from '../types.ts'
 
 /* ── Types ─────────────────────────────────────────────────────────────────── */
 
@@ -424,4 +424,19 @@ export async function alternativeLanguageDownload(
     throw new Error(msg)
   }
   return body as unknown as LanguageDownloadResponse
+}
+
+/** S7 — lookup behind «Buscar en el indexador»: parses the title from a
+ *  filename and returns the matching library movie, if any. */
+export async function lookupIndexerMovie(filename: string): Promise<MixerLookupResponse> {
+  const res = await apiFetch('/api/mixer/lookup', {
+    method: 'POST',
+    body: JSON.stringify({ filename }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as Record<string, unknown>
+    const msg = (typeof body.detail === 'string' ? body.detail : null) || `HTTP ${res.status}`
+    throw new Error(msg)
+  }
+  return res.json() as Promise<MixerLookupResponse>
 }

@@ -15,6 +15,7 @@ import {
 import { useBrowse } from '../../shared/hooks/useFilesNavigator.ts'
 import { readHashParam } from '../../shared/hooks/useHashState.ts'
 import { FileExplorer, type FileExplorerEntry } from '../../shared/ui/FileExplorer.tsx'
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog.tsx'
 import { LibraryRenameDialog } from './LibraryRenameDialog.tsx'
 import './FileManager.css'
 import '../../shared/ui/atoms.css'
@@ -47,6 +48,7 @@ function FilePane({ roots, index, otherPath, initialPath, onPathChange }: PanePr
   // The Radarr-shaped rename for one picked file, next to the plain one below.
   const [renameTarget, setRenameTarget] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<FileExplorerEntry | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [nameFilter, setNameFilter] = useState('')
@@ -211,8 +213,14 @@ function FilePane({ roots, index, otherPath, initialPath, onPathChange }: PanePr
   }
 
   function handleDelete(item: FileExplorerEntry) {
-    if (!confirm(`¿Eliminar ${item.name}?`)) return
-    del.mutate(item.path)
+    setDeleteTarget(item)
+  }
+
+  function confirmDelete() {
+    if (!deleteTarget) return
+    const targetPath = deleteTarget.path
+    setDeleteTarget(null)
+    del.mutate(targetPath)
   }
 
   function handleQueue(type: 'copy' | 'move', item: FileExplorerEntry) {
@@ -388,6 +396,17 @@ function FilePane({ roots, index, otherPath, initialPath, onPathChange }: PanePr
             </div>
           </div>
         </div>
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Eliminar elemento"
+          description={`¿Eliminar ${deleteTarget.name}?`}
+          confirmLabel="Eliminar"
+          destructive
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        />
       )}
 
       {creating && (

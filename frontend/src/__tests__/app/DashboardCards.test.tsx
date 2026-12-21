@@ -138,16 +138,19 @@ describe('DashboardCards (diseño Stitch 01)', () => {
     expect(onOpenSeguimiento).toHaveBeenCalledTimes(1)
   })
 
-  it('card 2 counts blocked imports and shows the first blocked destination in mono', () => {
-    renderCards({
+  it('card 2 counts blocked imports, links to Seguimiento, and shows the first blocked destination in mono', () => {
+    const { onOpenSeguimiento } = renderCards({
       traces: [
         trace({ stage: 'import_blocked', destination: '/media/series/inbox' }),
         trace({ stage: 'sent' }),
       ],
     })
 
-    expect(screen.getByText('Importaciones bloqueadas')).toBeInTheDocument()
+    const card = screen.getByRole('button', { name: /Importaciones bloqueadas/ })
+    expect(card).toBeInTheDocument()
     expect(screen.getByText('Destino: /media/series/inbox')).toBeInTheDocument()
+    fireEvent.click(card)
+    expect(onOpenSeguimiento).toHaveBeenCalledTimes(1)
   })
 
   it('omits card 2 footer when no blocked trace carries a destination', () => {

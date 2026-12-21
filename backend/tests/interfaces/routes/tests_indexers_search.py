@@ -1150,3 +1150,80 @@ class TestTheIndexerIdSubset:
             )
 
         assert [row["guid"] for row in resp.json()["results"]] == ["real"]
+
+
+class TestMultiLanguageSearch:
+    """Búsqueda doble (inglés + castellano) en torznab, amule y prowlarr."""
+
+    def test_extra_queries_fan_out_across_all_three_sources_and_deduplicate(self, store):
+        _seed("Indexador A", URL_A)
+        stub = _TorznabStub(
+            answers={
+                URL_A: [
+                    _torznab_raw(title="The Godfather 1972 1080p", guid="tz-en", size=100),
+                    _torznab_raw(title="El Padrino 1972 Castellano", guid="tz-es", size=120),
+                ]
+            }
+        )
+        amule_rows = [
+            _amule_raw(name="The Godfather (1972) Dual", file_hash="a" * 32),
+            _amule_raw(name="El Padrino (1972) Spanish", file_hash="b" * 32),
+        ]
+        prowlarr_rows = [
+            _prowlarr_raw(title="The Godfather 1972", guid="pw-en"),
+            _prowlarr_raw(title="El Padrino 1972", guid="pw-es"),
+        ]
+        with (
+            _torznab(stub),
+            _amule(answer=amule_rows) as amule_calls,
+            _prowlarr(answer=prowlarr_rows) as prowlarr_calls,
+        ):
+            resp = _search(
+                {
+                    "query": "The Godfather",
+                    "extra_queries": ["El Padrino", "the godfather", "  "],
+                }
+            )
+
+        body = resp.json()
+        assert resp.status_code == 200
+        assert body["ok"] is True
+        assert [c["query"] for c in stub.calls] == ["The Godfather", "El Padrino"]
+        assert amule_calls == ["The Godfather", "El Padrino"]
+        assert prowlarr_calls == ["The Godfather", "El Padrino"]
+        names = [row["name"] for row in body["results"]]
+        assert names == [
+            "The Godfather 1972 1080p",
+            "El Padrino 1972 Castellano",
+            "The Godfather (1972) Dual",
+            "El Padrino (1972) Spanish",
+            "The Godfather 1972",
+            "El Padrino 1972",
+        ]
+
+    def test_single_endpoint_source_does_not_report_skipped_when_other_query_succeeds(self, store):
+        amule_calls = []
+
+        def flaky_amule(query):
+            amule_calls.append(query)
+            if query == "The Godfather":
+                raise RuntimeError("timeout puntual")
+            return [_amule_raw(name="El Padrino (1972) Castellano", file_hash="c" * 32)]
+
+        with (
+            patch.object(config, "AMULEAPI_URL", ""),
+            patch.object(config, "AMULEAPI_PASSWORD", ""),
+            patch.object(gateways, "amule_search", flaky_amule),
+        ):
+            resp = _search(
+                {
+                    "query": "The Godfather",
+                    "extra_queries": ["El Padrino"],
+                    "sources": ["amule"],
+                }
+            )
+
+        body = resp.json()
+        assert body["ok"] is True
+        assert body["skipped"] == []
+        assert [row["name"] for row in body["results"]] == ["El Padrino (1972) Castellano"]

@@ -81,13 +81,18 @@ export function DashboardCards({
         {stuck.length > 0 && <span className="dash-foot warn">Requiere revisión manual</span>}
       </button>
 
-      <div className="dash-card">
+      <button
+        type="button"
+        className="dash-card"
+        onClick={onOpenSeguimiento}
+        title="Ver importaciones bloqueadas en Seguimiento"
+      >
         <span className="dash-label">Importaciones bloqueadas</span>
         <span className="dash-value">{countItems(blocked)}</span>
         {blockedDestination && (
           <span className="dash-foot mono">Destino: {blockedDestination}</span>
         )}
-      </div>
+      </button>
 
       <div className="dash-card">
         <span className="dash-label">Espacio en disco</span>

@@ -34,7 +34,7 @@
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
 }
 
 .wanted-tab:hover {
@@ -207,7 +207,7 @@
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s;
 }
 
 .wanted-filter-btn:hover {
@@ -330,7 +330,7 @@
   border-radius: var(--radius-md);
   font-size: 11px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
 }
 
 .wanted .search-item:hover:not(:disabled) {
