@@ -3,15 +3,16 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { Calendar } from '../features/calendar/Calendar.tsx'
 import { MediaPane, type MediaDetail, type MediaSelection } from '../features/media-pane/MediaPane.tsx'
 import { ReleaseSearchModal, fetchOwnGrabs, grabsIdKindOf, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
+import { fetchRoutingFolders } from '../features/release-search/helpers.ts'
 import { PeliculasV2List } from './PeliculasV2List.tsx'
 import { QuickActionsMenu } from './QuickActionsMenu.tsx'
 import { ScanModal, type ScanItem } from '../features/media-pane/components/ScanModal.tsx'
-import { apiFetch } from '../shared/api/auth.ts'
 import { formatGrabMark } from '../shared/utils/grabMark.ts'
+import { errorMessage } from '../shared/utils/text.ts'
 import { PanelFiles, ROW_MISSING } from '../shared/ui/PanelFiles.tsx'
 import { ProbeLibraryCard } from '../shared/ui/ProbeLibraryCard.tsx'
-import { QualityBelowList } from '../features/quality/QualityBelowList.tsx'
-import type { AllMovie, CalendarItem, PaginatedResponse } from '../shared/types.ts'
+import { CalidadMovies } from '../features/quality/CalidadMovies.tsx'
+import type { CalendarItem } from '../shared/types.ts'
 import './Sections.css'
 
 /**
@@ -62,114 +63,6 @@ const PANEL_NOTE =
   'La búsqueda de releases vive en la pestaña Releases de este panel (PR 5): las filas del calendario de Estrenos seleccionan aquí como cualquier otra. Las pestañas Archivos e Historial se llenan con datos reales desde el PR 6.'
 
 /* ── Calidad (PR 4) ─────────────────────────────────────────────────────────
- * The four classes a title can land in, mirroring F-01's routing: 4K and 3D
- * are folders, "en biblioteca" is the arr's own library, and "desconocida"
- * is a movie whose file quality Radarr could not tell us.
- */
-
-type QualityClass = '4K' | '3D' | 'en biblioteca' | 'desconocida'
-
-const QUALITY_CLASSES: QualityClass[] = ['4K', '3D', 'en biblioteca', 'desconocida']
-
-
-interface RoutingFolders {
-  path4k: string
-  path3d: string
-}
-
-/** True when `path` is `folder` or lives under it. An unconfigured folder ("")
- *  matches nothing: empty means "not configured", never "everything". */
-function inFolder(path: string, folder: string): boolean {
-  if (!path || !folder) return false
-  const root = folder.endsWith('/') ? folder.slice(0, -1) : folder
-  return path === root || path.startsWith(`${root}/`)
-}
-
-/** Which routing folders hold the title, named by their settings keys; the
- *  cell renders "—" when it lives in neither. */
-function routedIn(path: string, folders: RoutingFolders): string[] {
-  const routed: string[] = []
-  if (inFolder(path, folders.path4k)) routed.push('path_4k')
-  if (inFolder(path, folders.path3d)) routed.push('path_3d')
-  return routed
-}
-
-/** The class of a movie, from facts only: Radarr's file quality (empty is
- *  unknown, never guessed) plus the repo's own routing rules — 3D outranks
- *  the resolution, and a 2160p file is the 4K class. */
-function movieClass(movie: AllMovie, folders: RoutingFolders): QualityClass {
-  const quality = (movie.quality ?? '').trim()
-  if (!quality) return 'desconocida'
-  if (inFolder(movie.path, folders.path3d)) return '3D'
-  if (quality.toLowerCase().endsWith('2160p')) return '4K'
-  return 'en biblioteca'
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'error desconocido'
-}
-
-/** The two routing folders, from GET /api/settings — the same document
- *  backend/config.py rebuilds PATH_4K/PATH_3D from. Absent keys and "" mean
- *  the same thing: not configured. */
-async function fetchRoutingFolders(): Promise<RoutingFolders> {
-  const res = await apiFetch('/api/settings', {})
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const body = (await res.json()) as { paths?: { path_4k?: string; path_3d?: string } }
-  return {
-    path4k: (body.paths?.path_4k ?? '').trim(),
-    path3d: (body.paths?.path_3d ?? '').trim(),
-  }
-}
-
-/** The whole catalogue in one request (page_size=0 is the endpoint's own
- *  "do not slice" signal), with every failure carried on the body: a failed
- *  fetch must never render as "nothing is in any class". */
-async function fetchCalidadMovies(): Promise<PaginatedResponse<AllMovie>> {
-  const res = await apiFetch('/api/wanted/all?page=1&page_size=0', {})
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { detail?: string }
-    return {
-      items: [],
-      total: 0,
-      error: typeof body.detail === 'string' ? body.detail : `HTTP ${res.status}`,
-    }
-  }
-  const body = (await res.json()) as PaginatedResponse<AllMovie>
-  return { ...body, items: body.items ?? [] }
-}
-
-function calidadMovieDetail(movie: AllMovie, folders: RoutingFolders): MediaDetail {
-  const routed = routedIn(movie.path, folders)
-  const meta: { label: string; value: string }[] = []
-  if (movie.year != null) meta.push({ label: 'Año', value: String(movie.year) })
-  meta.push({ label: 'Clase', value: movieClass(movie, folders) })
-  meta.push({ label: 'Calidad', value: movie.quality || '—' })
-  meta.push({ label: 'Ruta', value: movie.path || '—' })
-  meta.push({ label: 'Enrutado', value: routed.join(' · ') || '—' })
-  return {
-    title: movie.title,
-    poster: movie.remotePoster || undefined,
-    meta,
-    grab: formatGrabMark(movie.grabbed_at, movie.grabbed_destination) ?? undefined,
-  }
-}
-
-/** What a Calidad row hands the panel's Releases tab: the same item the
- *  release-search modal would open for this movie. */
-function calidadMovieRelease(movie: AllMovie): ReleaseSearchItem {
-  return {
-    type: 'movie',
-    id: movie.id,
-    title: movie.title,
-    year: movie.year,
-    source: 'radarr',
-    remotePoster: movie.remotePoster,
-    has_file: movie.has_file,
-    idKind: 'movie',
-  }
-}
-
 /* ── Estrenos (the calendar selects, PR 5's last gap) ───────────────────────
  * A CalendarItem carries only its own fields: the release date Radarr
  * reported, the movie's year, the has_file flag and the grab mark. Nothing
@@ -213,169 +106,6 @@ function estrenoRelease(item: CalendarItem): ReleaseSearchItem {
     idKind: item.type,
   }
 }
-
-function CalidadMovies({
-  selectedId,
-  onSelect,
-}: {
-  selectedId: number | null
-  onSelect: (selection: MediaSelection) => void
-}) {
-  const [classFilter, setClassFilter] = useState<QualityClass | 'todas'>('todas')
-  const titles = useQuery({ queryKey: ['calidad-movies'], queryFn: fetchCalidadMovies })
-  const foldersQuery = useQuery({
-    queryKey: ['routing-folders'],
-    queryFn: fetchRoutingFolders,
-    // The folders are settings, not live data: a save invalidates the page anyway.
-    staleTime: 5 * 60_000,
-  })
-
-  const listError = titles.isError
-    ? errorMessage(titles.error)
-    : (titles.data?.error ?? null)
-
-  if (foldersQuery.isError) {
-    // Without the folders no class can be derived honestly, so the view says
-    // why it cannot show anything rather than filing every title as library.
-    return (
-      <div className="wanted-error" role="alert">
-        <strong>No se pudo leer la configuración de carpetas</strong>
-        <span>{errorMessage(foldersQuery.error)}</span>
-      </div>
-    )
-  }
-
-  if (listError) {
-    return (
-      <div className="wanted-error" role="alert">
-        <strong>No se pudo consultar Radarr</strong>
-        <span>{listError}</span>
-      </div>
-    )
-  }
-
-  const folders = foldersQuery.data
-  if (!folders) {
-    return (
-      <p className="sec-empty">Cargando títulos...</p>
-    )
-  }
-
-  const items = titles.data?.items ?? []
-  const counts = { '4K': 0, '3D': 0, 'en biblioteca': 0, 'desconocida': 0 } as Record<QualityClass, number>
-  for (const movie of items) counts[movieClass(movie, folders)] += 1
-  const visible = classFilter === 'todas' ? items : items.filter((m) => movieClass(m, folders) === classFilter)
-
-  function emptyMessage(): string {
-    if (titles.isPending) return 'Cargando títulos...'
-    if (items.length === 0) return 'No hay películas en el catálogo'
-    return `Ninguna película en la clase ${classFilter}.`
-  }
-
-  return (
-    <div className="sec-calidad">
-      {/* S4 («umbral-calidad»): what measured below the configured threshold,
-          above the class filters so it reads as the summary of the library. */}
-      <QualityBelowList />
-      <div className="sec-class-filters" role="group" aria-label="Filtrar por clase">
-        <button
-          type="button"
-          aria-pressed={classFilter === 'todas'}
-          className={`sec-class-chip${classFilter === 'todas' ? ' is-active' : ''}`}
-          onClick={() => setClassFilter('todas')}
-        >
-          Todas ({items.length})
-        </button>
-        {QUALITY_CLASSES.map((cls) => (
-          <button
-            key={cls}
-            type="button"
-            aria-pressed={classFilter === cls}
-            className={`sec-class-chip${classFilter === cls ? ' is-active' : ''}`}
-            onClick={() => setClassFilter(cls)}
-          >
-            {cls} ({counts[cls]})
-          </button>
-        ))}
-      </div>
-
-      <p className="sec-q-note">
-        La clase sale de la calidad del archivo que Radarr tiene (vacío = desconocida) y de la
-        carpeta en la que vive: 3D manda sobre la resolución.
-      </p>
-
-      {titles.isPending || visible.length === 0 ? (
-        <p className="sec-empty">{emptyMessage()}</p>
-      ) : (
-        <div className="sec-movie-list" role="list">
-          {visible.map((movie) => {
-            const cls = movieClass(movie, folders)
-            const routed = routedIn(movie.path, folders)
-            const choose = () => onSelect({
-              id: movie.id,
-              detail: calidadMovieDetail(movie, folders),
-              release: calidadMovieRelease(movie),
-            })
-            return (
-              <div
-                key={movie.id}
-                role="listitem"
-                className={`sec-movie-row${selectedId === movie.id ? ' is-selected' : ''}`}
-                tabIndex={0}
-                aria-current={selectedId === movie.id ? 'true' : undefined}
-                onClick={choose}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    choose()
-                  }
-                }}
-              >
-                {movie.remotePoster ? (
-                  <img
-                    className="sec-movie-poster"
-                    src={movie.remotePoster}
-                    alt=""
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="sec-movie-poster" aria-hidden="true" />
-                )}
-                <span className="sec-movie-main">
-                  <span className="sec-movie-title">{movie.title}</span>
-                  <span className="sec-movie-sub">
-                    {movie.year ?? '—'} · {movie.quality || '—'}
-                  </span>
-                  <span className="sec-movie-path" title={movie.path || undefined}>
-                    {movie.path || '—'}
-                  </span>
-                </span>
-                <span className="sec-movie-side">
-                  <span className="sec-class-badge">{cls}</span>
-                  <span className="sec-movie-dest">{routed.join(' · ') || '—'}</span>
-                  <button
-                    type="button"
-                    className="sec-movie-open"
-                    aria-label={`Abrir ${movie.title}`}
-                    onClick={(event) => {
-                      // The arrow is the explicit way in (V2/S3); the row body
-                      // keeps working so keyboard users lose nothing.
-                      event.stopPropagation()
-                      choose()
-                    }}
-                  >
-                    ›
-                  </button>
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
 
 /* ── Detail-panel tabs (PR 6) ──────────────────────────────────────────────
  * The tabs read facts the SELECTION does not carry: MediaPane hands the panel
