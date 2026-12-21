@@ -4,7 +4,7 @@ Panel de control para el flujo de descargas **Radarr → aMule → Sonarr**: des
 Detecta dónde se rompe el pipeline y ofrece acciones de remediación directas
 desde la UI (corregir categorías, mapear rutas, reintentar imports, etc.).
 
-**Version**: 1.3.0 (ver `VERSION`)
+**Version**: 1.3.0 (ver `VERSION` · historial en [`CHANGELOG.md`](CHANGELOG.md) · hoja de ruta en [`ROADMAP.md`](ROADMAP.md))
 
 ## Stack
 
@@ -92,20 +92,12 @@ cualquiera bloquean a todos durante un minuto.
 **NUNCA hacer push sin verificar que el sistema arranca.** Pasos obligatorios:
 
 ```bash
-# 1. Tests backend (incluye linters estáticos pyflakes + vulture)
-cd backend && pip install -r requirements-dev.txt && python -m pytest -q
+# Verificación unificada (frontend lint + vitest + build + pytest backend con pyflakes/vulture)
+./scripts/verify.sh
 
-# 2. Build frontend
-cd frontend && npm run build
-
-# 3. Docker build + start
+# Docker build + start (opcional, antes de desplegar)
 docker compose build && docker compose up -d
-
-# 4. Health check (esperar ~15s, puerto 8000)
 curl http://localhost:8000/api/status
-
-# 5. Solo si todo OK → push
-git push origin main
 ```
 
 **Nota:** `python -m pytest` descubre automáticamente todos los módulos `tests*.py`
@@ -126,10 +118,11 @@ cualquier hallazgo falla la suite:
 
 El workflow `.github/workflows/ci.yml` ejecuta automáticamente:
 
-1. **Backend tests** — pytest con todos los suites (descubrimiento automático) + linters (pyflakes + vulture)
-2. **Frontend tests + build** — Vitest + TypeScript + Vite
+1. **Backend tests** — pytest con descubrimiento automático + linters (`pyflakes` + `vulture`) y tests de arquitectura
+2. **Frontend tests + build** — ESLint + Vitest + TypeScript + Vite (`manualChunks`: `react-vendor`, `query-vendor`)
 3. **Docker verify** — Build imagen, arrancar contenedor, health check en `/api/status` (puerto 8000)
-4. **Docker push** — Solo si todo pasa y es push a `main`
+4. **E2E (Playwright)** — Fase 1 (specs base incluyendo `mobile-nav.spec.ts` en `390x844`) y Fase 2 (flujos contra stub `fake-arr`)
+5. **Docker push** — Solo si todo pasa y es push a `main`
 
 **Si el health check falla, el pipeline para y NO crea la imagen Docker.**
 
@@ -219,36 +212,33 @@ Copia `backend/.env.example` a `backend/.env` y rellena:
 ```
 flow-controller/
 ├── VERSION                    # Semantic version
+├── CHANGELOG.md               # Historial de cambios entregados
+├── ROADMAP.md                 # Hoja de ruta técnica y de producto
+├── BACKLOG.md                 # Backlog vivo de mejoras/bugs
 ├── backend/
-│   ├── config.py              # Environment variables, constants, action catalog
-│   ├── settings.py            # Persistent JSON config (settings.json)
-│   ├── clients.py             # API clients: Radarr, Sonarr
-│   ├── traces.py              # Trace building: path resolution, stage derivation
-│   ├── copy_engine.py         # File copy with progress, cancellation, import verification
-│   ├── app.py                 # FastAPI app, lifespan, routes, static files
-│   ├── tests.py               # 59 tests (unit + API endpoint)
+│   ├── domain/                # Lógica pura de dominio (sin I/O)
+│   ├── application/           # Puertos, gateways y casos de uso
+│   ├── infrastructure/        # Clientes HTTP/EC/SQLite y repositorios history_*.py
+│   │   ├── sqlite_history.py  # Fachada y dueño único de (_conn, _lock)
+│   │   ├── history_indexers.py
+│   │   ├── history_own_grabs.py
+│   │   ├── history_movie_classes.py
+│   │   └── history_auto_copy.py
+│   ├── interfaces/http/       # Rutas FastAPI, middleware y rate limit
+│   ├── tests/                 # Suite pytest descubierta por backend/pytest.ini
 │   ├── requirements.txt
 │   ├── .env.example
 │   └── run_local.sh
+├── e2e/                       # Playwright E2E (desktop + mobile-chromium 390x844)
 ├── scripts/
-│   ├── verify.sh              # Pre-push verification (TypeScript build + backend tests)
-│   └── smoke/            # humo manual contra un servidor real (sin aserciones)
+│   ├── verify.sh              # lint + vitest + build + pytest backend
+│   └── smoke/                 # Humo manual contra un servidor real
 └── frontend/
     └── src/
-        ├── App.tsx
-        ├── types.ts
-        ├── api/
-        │   ├── auth.ts
-        │   ├── calendar.ts    # Calendar API: search, releases, grab
-        │   ├── wanted.ts      # Wanted/missing content API
-        │   └── files.ts       # File manager API
-        ├── components/
-        │   ├── CalendarModal.tsx    # Calendar search/download modal
-        │   ├── MissingContent.tsx   # Wanted/missing content viewer
-        │   ├── DiskSpace.tsx        # Disk usage visualization
-        │   ├── Settings.tsx         # Persistent settings UI
-        │   └── ...
-        └── hooks/usePolling.ts
+        ├── app/               # App, Topbar, Sidebar, Dashboard, useDashboardData
+        ├── pages/             # Vistas lazy-loaded y parciales pages/sections/
+        ├── features/          # Módulos por dominio (mixer, seguimiento, settings, release-search...)
+        └── shared/            # api/, hooks/, ui/, utils/ y shared/types/ con barrel
 ```
 
 ## Postmortem: Calendar Flow — Bugs encontrados y corregidos (v1.2.0)
@@ -412,9 +402,9 @@ Detalle y justificación de cada entrada en `BACKLOG.md`.
 
 | # | Mejora | Estado | Archivos |
 |---|--------|--------|----------|
-| 10 | Diseño responsive (móvil/tablet) | ⬜ | Frontend |
-| 11 | Dark mode | ⬜ | Frontend |
-| 12 | E2E tests con Playwright | ⬜ | Nuevo `e2e/` |
+| 10 | Diseño responsive (móvil/tablet) | ✅ | Drawer móvil, `100dvh`, breakpoints mobile-first (`Dashboard.css`) |
+| 11 | Dark mode | ✅ | Tokens light/dark + `darkModePolish` + `theme-color` |
+| 12 | E2E tests con Playwright | ✅ | `e2e/` (desktop + `mobile-chromium` `390x844` en CI) |
 | 13 | Rate limiting middleware | ⬜ | Middleware FastAPI |
 | 14 | Request ID tracking para debugging | ⬜ | Middleware FastAPI |
 
