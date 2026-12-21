@@ -2,7 +2,7 @@
 
 Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Unreleased] — Oleadas 1, 2 y 3 de auditoría técnica (v1.3.0+)
+## [Unreleased] — Oleadas 1–4 de auditoría técnica (v1.3.0+)
 
 ### Added
 - Menú drawer móvil con botón en `Topbar`, backdrop y cierre con `Escape` ([#387](https://github.com/Alountk/flow-controller/pull/387)).
@@ -12,6 +12,8 @@ Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog
 - Tarjeta *Importaciones bloqueadas* del Dashboard convertida en botón con navegación a `Seguimiento` ([#399](https://github.com/Alountk/flow-controller/pull/399)).
 - Proyecto E2E móvil (`mobile-chromium`, `390x844`) y spec `e2e/specs/mobile-nav.spec.ts` verificando apertura/navegación/cierre del drawer y ausencia de scroll horizontal, conectado a CI ([#400](https://github.com/Alountk/flow-controller/pull/400)).
 - Índice SQLite `idx_own_grabs_grabbed_at` para acelerar consultas por ventana temporal en `own_grabs` ([#394](https://github.com/Alountk/flow-controller/pull/394)).
+- Filtro de resultados del escaneo por palabras normalizadas (separadores `.`, `_`, `-`) y barra de resultados compacta ([#383](https://github.com/Alountk/flow-controller/pull/383)).
+- Restablecimiento de contraseña desde `FC_RESET_PASSWORD`, con marcador guardado en `scrypt`, migración desde SHA-256 heredado y `_ready = True` diferido hasta completar el reset ([#384](https://github.com/Alountk/flow-controller/pull/384)).
 
 ### Changed
 - Layout principal actualizado a `100dvh` (con fallback `100vh`), eliminada regla muerta `grid-template-columns: 1fr` y añadidas etiquetas `color-scheme`/`theme-color` light/dark en `index.html` ([#388](https://github.com/Alountk/flow-controller/pull/388)).
@@ -35,7 +37,9 @@ Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog
   - `TraceRow`, `CopyRow` y `MixRow` extraídos de `Seguimiento.tsx` a `features/seguimiento/TaskRows.tsx` (`Seguimiento.tsx` pasa de 752 a 377 líneas) ([#416](https://github.com/Alountk/flow-controller/pull/416)).
   - `FilePicker` y `SlotAlternative` extraídos de `MediaMixer.tsx` a `features/mixer/FilePicker.tsx` ([#420](https://github.com/Alountk/flow-controller/pull/420)).
   - Helpers y fetchers puros extraídos de `ReleaseSearchModal.tsx` a `features/release-search/helpers.ts` con tests unitarios en `helpers.test.ts` ([#421](https://github.com/Alountk/flow-controller/pull/421)).
-- Refactorizaciones modulares en `backend/infrastructure/sqlite_history.py` (1.603 → 913 líneas) con inyección explícita de `(conn, lock)`:
+  - `subtitleRowState`, `SEARCHABLE_STATUSES` y `audioKey` extraídos de `MediaMixer.tsx` a `features/mixer/trackHelpers.ts` con tests unitarios en `trackHelpers.test.ts` ([#425](https://github.com/Alountk/flow-controller/pull/425)).
+  - `ReleaseFiltersBar` extraído de `ReleaseSearchModal.tsx` a `features/release-search/ReleaseFiltersBar.tsx` ([#426](https://github.com/Alountk/flow-controller/pull/426)).
+- Refactorizaciones modulares en `backend/infrastructure/sqlite_history.py` (1.603 → 825 líneas) con inyección explícita de `(conn, lock)` — todos los repositorios SQLite viven ya en módulos `history_*.py`:
   - `history_indexers.py` ([#408](https://github.com/Alountk/flow-controller/pull/408)).
   - `history_own_grabs.py` ([#411](https://github.com/Alountk/flow-controller/pull/411)).
   - `history_movie_classes.py` ([#412](https://github.com/Alountk/flow-controller/pull/412)).
@@ -43,7 +47,9 @@ Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog
   - `history_operations.py` ([#417](https://github.com/Alountk/flow-controller/pull/417)).
   - `history_probes.py` ([#418](https://github.com/Alountk/flow-controller/pull/418)).
   - `history_renames.py` ([#419](https://github.com/Alountk/flow-controller/pull/419)).
-- Documentación sincronizada (`README.md`, `ROADMAP.md`, `CHANGELOG.md`) ([#415](https://github.com/Alountk/flow-controller/pull/415)).
+  - `history_amule_downloads.py` ([#423](https://github.com/Alountk/flow-controller/pull/423)).
+  - `history_acks_notices.py` ([#424](https://github.com/Alountk/flow-controller/pull/424)).
+- Documentación sincronizada (`README.md`, `ROADMAP.md`, `CHANGELOG.md`) ([#415](https://github.com/Alountk/flow-controller/pull/415), [#422](https://github.com/Alountk/flow-controller/pull/422)).
 
 ### Fixed
 - `Topbar` usa el timestamp real `dataUpdatedAt` de React Query y `ActivityTable` usa `activityData?.updated_at ?? null` con estado `Sin sincronizar` en lugar de `Date.now()` ([#389](https://github.com/Alountk/flow-controller/pull/389)).

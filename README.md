@@ -219,7 +219,9 @@ flow-controller/
 │   ├── domain/                # Lógica pura de dominio (sin I/O)
 │   ├── application/           # Puertos, gateways y casos de uso
 │   ├── infrastructure/        # Clientes HTTP/EC/SQLite y repositorios history_*.py
-│   │   ├── sqlite_history.py  # Fachada y dueño único de (_conn, _lock)
+│   │   ├── sqlite_history.py  # Fachada, esquema, migraciones y dueño único de (_conn, _lock)
+│   │   ├── history_acks_notices.py
+│   │   ├── history_amule_downloads.py
 │   │   ├── history_auto_copy.py
 │   │   ├── history_indexers.py
 │   │   ├── history_movie_classes.py
