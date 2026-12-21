@@ -138,3 +138,14 @@ def test_the_aviso_texts_travel_in_utf8():
     assert posted["json"]["title"] == "Película importada"
     assert posted["json"]["message"] == "Amélie (2001) — añadida a la biblioteca"
     assert all(value.isascii() for value in posted["headers"].values())
+
+
+def test_priority_is_sent_as_integer_and_omitted_when_none():
+    _channel()
+    session = _RecordingSession({"ntfy.test": (200, {"id": "abc"})})
+
+    _send(session, title="Importación bloqueada", message="Dune", priority=4)
+    _send(session, title="Importado", message="Dune", priority=None)
+
+    assert session.posts[0]["json"]["priority"] == 4
+    assert "priority" not in session.posts[1]["json"]

@@ -6,9 +6,15 @@ that can only be observed through a socket cannot be pinned down. The emitting
 half — store, channel, retries — is `tests_notices_store.py`.
 """
 
+import asyncio
+from unittest.mock import AsyncMock, patch
+
+from application.use_cases import download_notices
 from application.use_cases.download_notices import (
     NOTICE_A,
     NOTICE_B,
+    NOTICE_BLOCKED,
+    PRIORITY_HIGH,
     plan_for_downloads,
     plan_for_folder,
 )
@@ -167,3 +173,104 @@ def test_a_file_that_grew_to_a_new_stable_size_is_a_new_key():
         state={("amule:/incoming/a.mkv:900", NOTICE_A): (1, 1)},
     )
     assert [p["key"] for p in again] == ["amule:/incoming/a.mkv:1800"]
+
+
+# --- Blocked imports and failed downloads ----------------------------------
+
+
+def test_import_blocked_emits_high_priority_alert_with_first_message():
+    download = _finished(
+        tracked_state="importBlocked",
+        messages=["", "  No files found are eligible for import  ", "Second detail"],
+    )
+
+    planned = plan_for_downloads([download], state={})
+
+    assert len(planned) == 1
+    notice = planned[0]
+    assert notice["notice"] == NOTICE_BLOCKED
+    assert notice["key"] == "radarr:1"
+    assert notice["title"] == "Importación bloqueada"
+    assert "Una película" in notice["message"]
+    assert "No files found are eligible for import" in notice["message"]
+    assert "Second detail" not in notice["message"]
+    assert notice["tags"] == ["warning"]
+    assert notice["priority"] == PRIORITY_HIGH
+
+
+def test_import_blocked_without_messages_uses_fallback_text():
+    download = _finished(tracked_state="importBlocked", messages=[])
+
+    (notice,) = plan_for_downloads([download], state={})
+
+    assert notice["notice"] == NOTICE_BLOCKED
+    assert notice["title"] == "Importación bloqueada"
+    assert "Una película" in notice["message"]
+
+
+def test_error_states_emit_failed_download_alert():
+    for tracked_state in ("failed", "downloadFailed"):
+        download = _moving(tracked_state=tracked_state, messages=["Disk full"])
+        (notice,) = plan_for_downloads([download], state={})
+
+        assert notice["notice"] == NOTICE_BLOCKED, tracked_state
+        assert notice["title"] == "Descarga con error", tracked_state
+        assert "Disk full" in notice["message"], tracked_state
+        assert notice["tags"] == ["warning"], tracked_state
+        assert notice["priority"] == PRIORITY_HIGH, tracked_state
+
+
+def test_notice_a_sent_does_not_suppress_blocked_alert():
+    download = _finished(tracked_state="importBlocked")
+
+    planned = plan_for_downloads([download], state={("radarr:1", NOTICE_A): (1, 1)})
+
+    assert [(p["notice"], p["key"]) for p in planned] == [(NOTICE_BLOCKED, "radarr:1")]
+
+
+def test_clearing_blocked_to_imported_still_emits_notice_b():
+    download = _finished(tracked_state="imported")
+
+    planned = plan_for_downloads(
+        [download],
+        state={("radarr:1", NOTICE_A): (1, 1), ("radarr:1", NOTICE_BLOCKED): (1, 1)},
+    )
+
+    assert [(p["notice"], p["key"]) for p in planned] == [(NOTICE_B, "radarr:1")]
+
+
+def test_blocked_notice_respects_dedup_and_retry_cap():
+    download = _finished(tracked_state="importBlocked")
+    key = ("radarr:1", NOTICE_BLOCKED)
+
+    assert plan_for_downloads([download], state={key: (1, 1)}) == []
+    assert plan_for_downloads([download], state={key: (0, 2)}) != []
+    assert plan_for_downloads([download], state={key: (0, 3)}) == []
+
+
+def test_send_forwards_notice_priority_to_notifier():
+    notice = {
+        "key": "radarr:1",
+        "notice": NOTICE_BLOCKED,
+        "title": "Importación bloqueada",
+        "message": "Una película: Disk full",
+        "tags": ["warning"],
+        "priority": PRIORITY_HIGH,
+    }
+    send_mock = AsyncMock(return_value={"ok": True, "status": 200, "elapsed_ms": 1, "error": ""})
+    channel = {"enabled": True, "url": "http://ntfy.test", "topic": "fc", "token": ""}
+
+    with (
+        patch.object(download_notices.notifier, "config", return_value=channel),
+        patch.object(download_notices.notifier, "send", send_mock),
+        patch.object(download_notices, "_store", return_value=None),
+    ):
+        sent = asyncio.run(download_notices._send([notice]))
+
+    assert sent == [notice]
+    send_mock.assert_awaited_once_with(
+        "Importación bloqueada",
+        "Una película: Disk full",
+        tags=["warning"],
+        priority=PRIORITY_HIGH,
+    )
