@@ -27,6 +27,7 @@ from infrastructure import (
     history_auto_copy,
     history_indexers,
     history_movie_classes,
+    history_operations,
     history_own_grabs,
 )
 
@@ -271,15 +272,6 @@ CREATE TABLE IF NOT EXISTS movie_classes (
 );
 """
 
-# Columns mirrored from the in-memory op. Kept explicit so an unexpected key
-# cannot silently reshape the table.
-_COLUMNS = (
-    "id", "type", "name", "src", "dst", "status", "detail", "import_status",
-    "arr_source", "movie_id", "series_id", "size_bytes", "copied_bytes",
-    "files_total", "files_done", "created_at", "started_at", "finished_at",
-)
-_OPERATIONS_SELECT = ", ".join(_COLUMNS)
-
 _conn: sqlite3.Connection | None = None
 _lock = threading.RLock()
 
@@ -364,75 +356,18 @@ def init_db(path: Path | None = None) -> None:
 
 def record_operation(op: dict) -> None:
     """Insert or update one operation. Missing fields default sensibly."""
-    with _lock:
-        if _conn is None:
-            return
-        row = {column: op.get(column) for column in _COLUMNS}
-        row["id"] = str(row["id"] or "")
-        if not row["id"]:
-            return
-        row["type"] = row["type"] or "copy"
-        row["name"] = row["name"] or ""
-        row["src"] = row["src"] or ""
-        row["dst"] = row["dst"] or ""
-        row["status"] = row["status"] or "pending"
-        row["created_at"] = row["created_at"] or 0
-        # A finished operation gets an end timestamp unless one is already set.
-        if row["status"] in ("done", "failed", "cancelled") and not row["finished_at"]:
-            row["finished_at"] = time.time()
-
-        placeholders = ", ".join(f":{c}" for c in _COLUMNS)
-        # COALESCE keeps a stored value when the incoming one is NULL, so a
-        # partial update can never silently wipe data (for example dropping the
-        # movie_id that links the operation to its library entry). The live op
-        # dict is always complete today; this guards the next caller.
-        updates = ", ".join(
-            f"{c}=COALESCE(excluded.{c}, operations.{c})" for c in _COLUMNS if c != "id"
-        )
-        try:
-            _conn.execute(
-                f"INSERT INTO operations ({', '.join(_COLUMNS)}) VALUES ({placeholders}) "
-                f"ON CONFLICT(id) DO UPDATE SET {updates}",
-                row,
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not record operation %s: %s", row["id"], exc)
+    history_operations.record(_conn, _lock, op)
 
 
 def recent_operations(limit: int = 10, offset: int = 0, status: str | None = None) -> list[dict]:
     """Most recent operations, newest first."""
-    with _lock:
-        if _conn is None:
-            return []
-        sql = f"SELECT {_OPERATIONS_SELECT} FROM operations"
-        params: list = []
-        if status:
-            sql += " WHERE status = ?"
-            params.append(status)
-        sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-        try:
-            return [dict(row) for row in _conn.execute(sql, params).fetchall()]
-        except sqlite3.Error as exc:
-            log.warning("Could not read operation history: %s", exc)
-            return []
+    return history_operations.recent(_conn, _lock, limit, offset, status)
 
 
 def get_operation(op_id: str) -> dict | None:
     """One operation by id, or None. How the complete-route reaches a row whose
     in-memory queue died with the process."""
-    with _lock:
-        if _conn is None:
-            return None
-        try:
-            row = _conn.execute(
-                f"SELECT {_OPERATIONS_SELECT} FROM operations WHERE id = ?", (str(op_id),)
-            ).fetchone()
-            return dict(row) if row else None
-        except sqlite3.Error as exc:
-            log.warning("Could not read operation %s: %s", op_id, exc)
-            return None
+    return history_operations.get(_conn, _lock, op_id)
 
 
 # ── Auto-copy idempotency markers ────────────────────────────────────────────
@@ -899,25 +834,7 @@ def mark_interrupted() -> int:
     An operation cannot survive the process that was copying the file, so
     leaving it "running" forever would be a lie. This is the honest record.
     """
-    with _lock:
-        if _conn is None:
-            return 0
-        try:
-            cursor = _conn.execute(
-                "UPDATE operations "
-                "SET status='failed', "
-                "    detail=COALESCE(detail, '') || ' (interrumpida por reinicio)', "
-                "    finished_at=COALESCE(finished_at, ?) "
-                "WHERE status IN ('pending', 'running')",
-                (time.time(),),
-            )
-            _conn.commit()
-            if cursor.rowcount:
-                log.info("Marked %d interrupted operation(s) as failed", cursor.rowcount)
-            return cursor.rowcount
-        except sqlite3.Error as exc:
-            log.warning("Could not mark interrupted operations: %s", exc)
-            return 0
+    return history_operations.mark_interrupted(_conn, _lock)
 
 
 def notice_states(keys: list[tuple[str, str]]) -> dict[tuple[str, str], tuple[int, int]]:

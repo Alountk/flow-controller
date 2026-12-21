@@ -1492,6 +1492,7 @@ def test_sqlite_history_uses_explicit_select_columns():
         history_auto_copy,
         history_indexers,
         history_movie_classes,
+        history_operations,
         history_own_grabs,
     )
 
@@ -1500,6 +1501,7 @@ def test_sqlite_history_uses_explicit_select_columns():
         history_auto_copy,
         history_indexers,
         history_movie_classes,
+        history_operations,
         history_own_grabs,
     ):
         source = Path(module.__file__).read_text(encoding="utf-8")
