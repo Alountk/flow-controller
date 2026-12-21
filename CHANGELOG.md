@@ -2,7 +2,7 @@
 
 Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Unreleased] — Oleadas 1–4 de auditoría técnica (v1.3.0+)
+## [Unreleased] — Oleadas 1–5 de auditoría técnica (v1.3.0+)
 
 ### Added
 - Menú drawer móvil con botón en `Topbar`, backdrop y cierre con `Escape` ([#387](https://github.com/Alountk/flow-controller/pull/387)).
@@ -39,6 +39,11 @@ Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog
   - Helpers y fetchers puros extraídos de `ReleaseSearchModal.tsx` a `features/release-search/helpers.ts` con tests unitarios en `helpers.test.ts` ([#421](https://github.com/Alountk/flow-controller/pull/421)).
   - `subtitleRowState`, `SEARCHABLE_STATUSES` y `audioKey` extraídos de `MediaMixer.tsx` a `features/mixer/trackHelpers.ts` con tests unitarios en `trackHelpers.test.ts` ([#425](https://github.com/Alountk/flow-controller/pull/425)).
   - `ReleaseFiltersBar` extraído de `ReleaseSearchModal.tsx` a `features/release-search/ReleaseFiltersBar.tsx` ([#426](https://github.com/Alountk/flow-controller/pull/426)).
+  - `indexersHelpers.ts` extraído de `IndexadoresSection.tsx` (991 → 888 líneas) con tests unitarios ([#429](https://github.com/Alountk/flow-controller/pull/429)).
+  - `SeriesEpisodesPanel.tsx` extraído de `Series.tsx` (978 → 783 líneas) ([#430](https://github.com/Alountk/flow-controller/pull/430)).
+  - `CalidadMovies.tsx` extraído de `Peliculas.tsx` (897 → 627 líneas), reutilizando `fetchRoutingFolders`/`inFolder`/`errorMessage` y reduciendo el chunk `Peliculas` de `25.39 kB` a `25.02 kB` ([#431](https://github.com/Alountk/flow-controller/pull/431)).
+  - `SettingsWidgets.tsx` (`Section`, `LogsSection`, `ServiceProbeButton`, `NotificationTestButton`) extraído de `Settings.tsx` (912 → 706 líneas) ([#432](https://github.com/Alountk/flow-controller/pull/432)).
+- `arr_movie_meta.py` extraído de `backend/infrastructure/arr_client.py` (1.932 → 1.733 líneas) ([#428](https://github.com/Alountk/flow-controller/pull/428)).
 - Refactorizaciones modulares en `backend/infrastructure/sqlite_history.py` (1.603 → 825 líneas) con inyección explícita de `(conn, lock)` — todos los repositorios SQLite viven ya en módulos `history_*.py`:
   - `history_indexers.py` ([#408](https://github.com/Alountk/flow-controller/pull/408)).
   - `history_own_grabs.py` ([#411](https://github.com/Alountk/flow-controller/pull/411)).
@@ -49,7 +54,7 @@ Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog
   - `history_renames.py` ([#419](https://github.com/Alountk/flow-controller/pull/419)).
   - `history_amule_downloads.py` ([#423](https://github.com/Alountk/flow-controller/pull/423)).
   - `history_acks_notices.py` ([#424](https://github.com/Alountk/flow-controller/pull/424)).
-- Documentación sincronizada (`README.md`, `ROADMAP.md`, `CHANGELOG.md`) ([#415](https://github.com/Alountk/flow-controller/pull/415), [#422](https://github.com/Alountk/flow-controller/pull/422)).
+- Documentación sincronizada (`README.md`, `ROADMAP.md`, `CHANGELOG.md`) ([#415](https://github.com/Alountk/flow-controller/pull/415), [#422](https://github.com/Alountk/flow-controller/pull/422), [#427](https://github.com/Alountk/flow-controller/pull/427)).
 
 ### Fixed
 - `Topbar` usa el timestamp real `dataUpdatedAt` de React Query y `ActivityTable` usa `activityData?.updated_at ?? null` con estado `Sin sincronizar` en lugar de `Date.now()` ([#389](https://github.com/Alountk/flow-controller/pull/389)).

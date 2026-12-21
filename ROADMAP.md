@@ -65,12 +65,13 @@ visual de dónde se corta el flujo y acciones directas de remediación.
 - [x] Extraer `features/mixer/trackHelpers.ts` + `trackHelpers.test.ts` (#425) — `MediaMixer.tsx` baja a 1.035 líneas
 - [x] Extraer `features/release-search/ReleaseFiltersBar.tsx` (#426) — `ReleaseSearchModal.tsx` baja a 1.213 líneas
 
-### Oleada 5 (en curso)
-- [ ] Extraer helpers puros de metadatos de película desde `arr_client.py` (1.932 líneas)
-- [ ] Extraer helpers/constantes desde `IndexadoresSection.tsx` (991 líneas) + tests unitarios
-- [ ] Extraer `SeriesEpisodesPanel.tsx` desde `Series.tsx` (978 líneas)
-- [ ] Extraer `CalidadMovies.tsx` desde `Peliculas.tsx` (897 líneas)
-- [ ] Extraer `LogsSection` y botones de prueba desde `Settings.tsx` (912 líneas)
+### Oleada 5 (completada — PRs #427–#432)
+- [x] Documentación de oleada 4 sincronizada (#427)
+- [x] Extraer helpers puros de metadatos de película a `arr_movie_meta.py` desde `arr_client.py` (#428) — `1.932 → 1.733` líneas
+- [x] Extraer `indexersHelpers.ts` + `indexersHelpers.test.ts` desde `IndexadoresSection.tsx` (#429) — `991 → 888` líneas
+- [x] Extraer `SeriesEpisodesPanel.tsx` desde `Series.tsx` (#430) — `978 → 783` líneas
+- [x] Extraer `CalidadMovies.tsx` desde `Peliculas.tsx` (#431) — `897 → 627` líneas, chunk `25.39 → 25.02 kB`
+- [x] Extraer `SettingsWidgets.tsx` (`Section`, `LogsSection`, botones de prueba) desde `Settings.tsx` (#432) — `912 → 706` líneas
 
 ## Próximas fases de producto
 

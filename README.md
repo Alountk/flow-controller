@@ -218,7 +218,8 @@ flow-controller/
 ├── backend/
 │   ├── domain/                # Lógica pura de dominio (sin I/O)
 │   ├── application/           # Puertos, gateways y casos de uso
-│   ├── infrastructure/        # Clientes HTTP/EC/SQLite y repositorios history_*.py
+│   ├── infrastructure/        # Clientes HTTP/EC/SQLite, arr_movie_meta.py y repos history_*.py
+│   │   ├── arr_movie_meta.py  # Helpers puros de metadatos de película (Radarr)
 │   │   ├── sqlite_history.py  # Fachada, esquema, migraciones y dueño único de (_conn, _lock)
 │   │   ├── history_acks_notices.py
 │   │   ├── history_amule_downloads.py
