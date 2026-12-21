@@ -48,20 +48,23 @@ visual de dónde se corta el flujo y acciones directas de remediación.
 - [x] `features/seguimiento/TraceDetailPanel.tsx` (`TraceDetailPanel` + `DetailRow`)
 - [x] Repositorios extraídos de `sqlite_history.py` con `(conn, lock)` inyectados: `history_own_grabs.py`, `history_movie_classes.py`, `history_auto_copy.py`
 
-### Oleada 3 (en curso)
-- [ ] Sincronizar `README.md`, `CHANGELOG.md` y `ROADMAP.md`
-- [ ] Extraer filas (`TraceRow`, `CopyRow`, `MixRow`) de `Seguimiento.tsx` a `features/seguimiento/TaskRows.tsx`
-- [ ] Extraer `history_operations.py` desde `sqlite_history.py`
-- [ ] Extraer `history_probes.py` desde `sqlite_history.py`
-- [ ] Extraer `history_renames.py` desde `sqlite_history.py`
-- [ ] Extraer siguiente unidad cohesiva de `MediaMixer.tsx`
-- [ ] Extraer primera unidad pura/presentacional de `ReleaseSearchModal.tsx`
+### Oleada 3 (completada — PRs #415–#421)
+- [x] Sincronizar `README.md`, `CHANGELOG.md` y `ROADMAP.md` (#415)
+- [x] Extraer filas (`TraceRow`, `CopyRow`, `MixRow`) de `Seguimiento.tsx` a `features/seguimiento/TaskRows.tsx` (#416) — `Seguimiento.tsx` baja a 377 líneas
+- [x] Extraer `history_operations.py` desde `sqlite_history.py` (#417)
+- [x] Extraer `history_probes.py` desde `sqlite_history.py` (#418)
+- [x] Extraer `history_renames.py` desde `sqlite_history.py` (#419)
+- [x] Extraer `FilePicker.tsx` desde `MediaMixer.tsx` (#420)
+- [x] Extraer `features/release-search/helpers.ts` + `helpers.test.ts` desde `ReleaseSearchModal.tsx` y estabilizar timeout de `seguimientoJump.test.tsx` (#421)
+
+### Pendiente (posible Oleada 4)
+- [ ] Backend — últimos repos pequeños en `sqlite_history.py` (`amule_downloads`, `blocked_acks`, `notices`) y modularizar `arr_client.py` (1.932), `amule_ec_client.py` (1.192), `routes_mixer.py` (1.138) y `media_mixer.py` (1.043)
+- [ ] Frontend — seguir dividiendo `ReleaseSearchModal.tsx` (1.283), `MediaMixer.tsx` (1.093), `IndexadoresSection.tsx` (991), `Series.tsx` (978), `Settings.tsx` (912) y `Peliculas.tsx` (897)
 
 ## Próximas fases de producto
 
 - [ ] **Notificaciones** (Telegram/email) ante cortes persistentes o imports bloqueados
 - [ ] **Métricas históricas** (uptime, latencia por servicio, tasa de éxito de imports)
-- [ ] **Seguir reduciendo monolitos grandes** (`ReleaseSearchModal.tsx`, `MediaMixer.tsx`, `IndexadoresSection.tsx`, `Series.tsx`, `Peliculas.tsx`, `Settings.tsx`)
 
 ## Trazabilidad del flujo
 
