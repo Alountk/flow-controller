@@ -100,8 +100,9 @@ class AuthStore:
                 os.chmod(self._path, 0o600)
             except OSError:
                 pass
-            self._ready = True
+            # Only mark ready after reset succeeds so a transient failure retries.
             self._apply_reset()
+            self._ready = True
         return sqlite3.connect(self._path, timeout=5)
 
     def _apply_reset(self) -> None:
@@ -116,17 +117,27 @@ class AuthStore:
         if len(new) < MIN_PASSWORD_LENGTH:
             log.error("FC_RESET_PASSWORD ignored: it needs at least %d characters", MIN_PASSWORD_LENGTH)
             return
-        digest = _token_hash(new)
         with sqlite3.connect(self._path, timeout=5) as db:
             if not db.execute("SELECT 1 FROM users").fetchone():
                 log.warning("FC_RESET_PASSWORD ignored: no account exists yet")
                 return
             marker = db.execute("SELECT digest FROM reset_marker").fetchone()
-            if marker and hmac.compare_digest(marker[0], digest):
-                return
-            db.execute("UPDATE users SET pw_hash = ?", (hash_password(new),))
+            if marker:
+                stored = marker[0]
+                if stored.startswith("scrypt$"):
+                    if check_password(new, stored):
+                        return
+                elif hmac.compare_digest(stored, _token_hash(new)):
+                    # Upgrade legacy unsalted SHA-256 marker without touching password or sessions.
+                    db.execute(
+                        "INSERT OR REPLACE INTO reset_marker (id, digest) VALUES (1, ?)",
+                        (hash_password(new),),
+                    )
+                    return
+            pw_hash = hash_password(new)
+            db.execute("UPDATE users SET pw_hash = ?", (pw_hash,))
             db.execute("DELETE FROM sessions")
-            db.execute("INSERT OR REPLACE INTO reset_marker (id, digest) VALUES (1, ?)", (digest,))
+            db.execute("INSERT OR REPLACE INTO reset_marker (id, digest) VALUES (1, ?)", (pw_hash,))
         log.warning("Login password reset from FC_RESET_PASSWORD; remove the variable now")
 
     def _exists(self) -> bool:
