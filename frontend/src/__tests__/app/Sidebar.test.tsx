@@ -60,8 +60,11 @@ describe('Sidebar', () => {
   it('marks the active page link', () => {
     const { container } = render(<Sidebar active="mixer" onNavigate={() => {}} developer={false} />)
 
+    expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument()
     const active = container.querySelector('.sb-link.active')
     expect(active).toHaveTextContent('Media Mixer')
+    expect(active).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Dashboard').closest('a')).not.toHaveAttribute('aria-current')
   })
 
   it('hides the developer section by default', () => {
@@ -146,5 +149,48 @@ describe('Sidebar', () => {
 
     expect(index('Series')).toBeLessThan(index('Seguimiento'))
     expect(index('Seguimiento')).toBeLessThan(index('Disco'))
+  })
+
+  it('supports opening and closing as a mobile drawer', () => {
+    const onClose = vi.fn()
+    const onNavigate = vi.fn()
+    const { container } = render(
+      <Sidebar active="dashboard" onNavigate={onNavigate} developer={false} open={true} onClose={onClose} />,
+    )
+
+    expect(container.querySelector('.sidebar.open')).toBeInTheDocument()
+    const backdrop = container.querySelector('.sidebar-backdrop')
+    expect(backdrop).toBeInTheDocument()
+
+    const closeButton = container.querySelector('.sb-close')
+    expect(closeButton).toHaveAttribute('aria-label', 'Cerrar menú')
+
+    fireEvent.click(closeButton!)
+    fireEvent.click(backdrop!)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByText('Películas'))
+
+    expect(onNavigate).toHaveBeenCalledWith('peliculas')
+    expect(onClose).toHaveBeenCalledTimes(4)
+  })
+
+  it('groups links into semantic sections and omits empty sections when hidden', () => {
+    const { rerender } = render(<Sidebar active="dashboard" onNavigate={() => {}} developer={false} />)
+
+    for (const heading of ['Resumen', 'Biblioteca', 'Actividad', 'Herramientas', 'Sistema']) {
+      expect(screen.getByText(heading)).toBeInTheDocument()
+    }
+
+    rerender(
+      <Sidebar
+        active="dashboard"
+        onNavigate={() => {}}
+        developer={false}
+        hidden={['peliculas', 'series', 'estrenos', 'seguimiento']}
+      />,
+    )
+    expect(screen.queryByText('Biblioteca')).not.toBeInTheDocument()
+    expect(screen.getByText('Actividad')).toBeInTheDocument()
+    expect(screen.getByText('Descargas')).toBeInTheDocument()
   })
 })

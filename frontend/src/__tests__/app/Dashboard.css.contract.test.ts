@@ -89,35 +89,35 @@ function countColumns(value: string): number {
   return value.split(/[\s,]+/).filter(Boolean).length
 }
 
-function blockAt(maxWidth: number): MediaBlock | undefined {
-  return blocks.find((b) => new RegExp(`max-width:\\s*${maxWidth}px`).test(b.condition))
+function blockAtMin(minWidth: number): MediaBlock | undefined {
+  return blocks.find((b) => new RegExp(`min-width:\\s*${minWidth}px`).test(b.condition))
 }
 
 describe('Dashboard.css responsive contract', () => {
-  it('defaults the dashboard grid to four columns', () => {
-    expect(countColumns(gridColumns(topLevelRuleBody('.dashboard-grid')))).toBe(4)
+  it('defaults the dashboard grid to one column (mobile-first)', () => {
+    expect(countColumns(gridColumns(topLevelRuleBody('.dashboard-grid')))).toBe(1)
   })
 
-  it('collapses the dashboard grid to one column at max-width 640px', () => {
-    const block = blockAt(640)
-    expect(block, '@media (max-width: 640px) block exists').toBeDefined()
-    const columns = gridColumns(ruleBodyIn(block!.body, '.dashboard-grid'))
-    expect(countColumns(columns)).toBe(1)
-  })
-
-  it('drops the dashboard grid to two columns at max-width 900px', () => {
-    const block = blockAt(900)
-    expect(block, '@media (max-width: 900px) block exists').toBeDefined()
+  it('expands the dashboard grid to two columns at min-width 640px', () => {
+    const block = blockAtMin(640)
+    expect(block, '@media (min-width: 640px) block exists').toBeDefined()
     const columns = gridColumns(ruleBodyIn(block!.body, '.dashboard-grid'))
     expect(countColumns(columns)).toBe(2)
   })
 
-  it('orders the 640px block after the 900px block so the narrowest rule wins', () => {
-    const at900 = blocks.findIndex((b) => b === blockAt(900))
-    const at640 = blocks.findIndex((b) => b === blockAt(640))
-    expect(at900, '@media (max-width: 900px) block exists').toBeGreaterThan(-1)
-    expect(at640, '@media (max-width: 640px) block exists').toBeGreaterThan(-1)
-    expect(at640).toBeGreaterThan(at900)
+  it('expands the dashboard grid to four columns at min-width 900px', () => {
+    const block = blockAtMin(900)
+    expect(block, '@media (min-width: 900px) block exists').toBeDefined()
+    const columns = gridColumns(ruleBodyIn(block!.body, '.dashboard-grid'))
+    expect(countColumns(columns)).toBe(4)
+  })
+
+  it('orders the 640px block before the 900px block so the widest rule wins', () => {
+    const at640 = blocks.findIndex((b) => b === blockAtMin(640))
+    const at900 = blocks.findIndex((b) => b === blockAtMin(900))
+    expect(at640, '@media (min-width: 640px) block exists').toBeGreaterThan(-1)
+    expect(at900, '@media (min-width: 900px) block exists').toBeGreaterThan(-1)
+    expect(at900).toBeGreaterThan(at640)
   })
 
   it('protects the grid and its card children with min-width: 0', () => {

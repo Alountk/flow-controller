@@ -249,7 +249,7 @@ jobs:
       - name: "Phase 1 — run bare specs"
         run: |
           cd e2e
-          npx playwright test specs/auth.spec.ts specs/dashboard-bare.spec.ts
+          npx playwright test specs/auth.spec.ts specs/dashboard-bare.spec.ts specs/mobile-nav.spec.ts
 
       - name: "Phase 1 — teardown"
         run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v

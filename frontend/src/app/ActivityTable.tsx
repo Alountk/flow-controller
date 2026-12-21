@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ActivityItem } from '../shared/types.ts'
 import { formatBytes } from '../shared/utils/text.ts'
 
 interface ActivityTableProps {
   items: ActivityItem[]
-  /** Seconds since epoch — the backend's response stamp. */
-  updatedAt: number
+  /** Seconds since epoch — the backend's response stamp, or null before the first sync. */
+  updatedAt: number | null
   onRefresh: () => void
   onOpenSeguimiento: () => void
   /** B-12: in-flight refresh guard. While true the refresh button shows
@@ -74,7 +74,18 @@ export function ActivityTable({
 }: ActivityTableProps) {
   const [filter, setFilter] = useState('')
   const needle = filter.trim().toLowerCase()
-  const shown = needle ? items.filter((item) => item.name.toLowerCase().includes(needle)) : items
+  const shown = useMemo(() => {
+    const filtered = needle
+      ? items.filter((item) => item.name.toLowerCase().includes(needle))
+      : items
+    const seen = new Map<string, number>()
+    return filtered.map((item) => {
+      const base = `${item.kind}:${item.service ?? 'none'}:${item.at}:${item.name}:${item.destination ?? ''}`
+      const count = seen.get(base) ?? 0
+      seen.set(base, count + 1)
+      return { item, key: count === 0 ? base : `${base}#${count}` }
+    })
+  }, [items, needle])
 
   return (
     <section className="act-card" aria-label="Actividad reciente">
@@ -120,10 +131,10 @@ export function ActivityTable({
                 </td>
               </tr>
             )}
-            {shown.map((item, index) => {
+            {shown.map(({ item, key }) => {
               const state = stateOf(item)
               return (
-                <tr key={`${item.kind}-${item.at}-${index}`}>
+                <tr key={key}>
                   <td>
                     {item.service ? (
                       <span className="act-svc">
@@ -159,7 +170,11 @@ export function ActivityTable({
 
       <div className="act-footer">
         <span>{`Mostrando ${shown.length} transferencias recientes`}</span>
-        <span className="act-stamp">{`Actualizado ${new Date(updatedAt * 1000).toLocaleTimeString()}`}</span>
+        <span className="act-stamp">
+          {updatedAt !== null && updatedAt > 0
+            ? `Actualizado ${new Date(updatedAt * 1000).toLocaleTimeString()}`
+            : 'Sin sincronizar'}
+        </span>
       </div>
     </section>
   )

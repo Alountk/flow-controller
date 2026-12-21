@@ -1,0 +1,451 @@
+/* ---- Detail panel content (PR 2) ---- */
+.sec-poster-img {
+  object-fit: cover;
+  border-style: solid;
+}
+
+.sec-meta dd.sec-grabbed {
+  color: var(--warn);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Inline release search (PR 5) ----------------------------------------
+ * The panel's Releases tab: ReleaseSearchModal in its 'panel' presentation —
+ * no backdrop, no modal chrome, no positioning. The search fills the panel it
+ * lives in; every class inside it keeps the styling ReleaseSearchModal.css
+ * already gives the modal's results, filters and destination combo.
+ */
+.release-inline {
+  width: 100%;
+  min-width: 0;
+}
+
+.release-inline .scan-modal-body {
+  padding: 14px 16px;
+  overflow: visible;
+}
+
+/* The honest note, at the panel's foot like the prototype's detail-foot:
+   releases live here since PR 5, the calendar still opens its modal, and
+   the remaining tabs carry real data since PR 6. */
+.sec-panel-note {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Detail-panel tabs (PR 6): Archivos · Episodios · Historial ----------
+ * The tab bodies are read-only views of what the endpoints already answer.
+ * `.sec-tab-note` is an honest state (no path, never requested, nothing
+ * here) — a sentence, never an empty table pretending to be data. *//* T3 sections (S1): four grouped listings inside the Archivos tab — the h4
+ * labels the group; the tables keep the exact styles they always had. */
+.sec-files-section h4 {
+  margin: 14px 0 6px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.sec-files-section:first-of-type h4 {
+  margin-top: 0;
+}
+
+/* S3 («peliculas-v2-biblioteca»): each root is its own card — a file explorer
+   per copy, not four headings over one flat listing. */
+.sec-file-card {
+  margin: 12px 0;
+  padding: 10px 12px 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.sec-file-card:first-of-type {
+  margin-top: 4px;
+}
+
+.sec-file-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.sec-file-card-head h4 {
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.sec-file-card-root {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-dim);
+  opacity: 0.8;
+}
+
+.sec-file-card-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sec-file-card .sec-analyze-row {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.sec-file-card .sec-files-table {
+  margin: 0;
+}
+
+/* The grab record: label/value pairs like the panel's own meta list. */
+.sec-history {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 12.5px;
+}
+
+.sec-history dt {
+  color: var(--text-dim);
+}
+
+.sec-history dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Episodes (Episodios tab) ----
+ * The season chips above the table: they grow DOWN to two rows and scroll
+ * after that. Chip height lives in --chip-h alone, so a future chip restyle
+ * moves the cap with it instead of leaving a hard-coded 58px behind. The
+ * buttons are `.sec-class-chip`, the same pill the Calidad filters use. */
+.eseasons {
+  --chip-h: 26px;
+  --gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  max-height: calc(2 * var(--chip-h) + var(--gap));
+  overflow-y: auto;
+  margin: 10px 12px 8px;
+}
+
+/* The header each season group is preceded by: name, year, and only the count
+   clauses that are true. Sticky, the prototype's .eseason: a long season anchors
+   its own name while the rows scroll under it. */
+.sec-ep-table .sec-season-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 7px 14px;
+  background: var(--bg-elev-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sec-ep-table .sec-season-head .sec-season-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.sec-ep-table .sec-season-head .sec-season-year {
+  margin-left: 8px;
+}
+
+.sec-ep-table .sec-season-head .sec-season-counts {
+  margin-left: 8px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+/* Episode rows are the prototype's `.etr`: two self-describing lines rather
+   than cells in a grid. The 3px left border is where the marked row reads. */
+.sec-ep-table .sec-ep-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+
+.sec-ep-table .sec-ep-row:hover {
+  background: var(--bg-elev-2);
+  border-left-color: var(--border);
+}
+
+.sec-ep-table .sec-ep-row.is-marked {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+
+.sec-ep-table .sec-ep-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sec-ep-table .sec-ep-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sec-ep-table .sec-ep-bot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sec-ep-code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.sec-ep-name {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.sec-ep-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.sec-ep-pill.is-ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+}
+
+.sec-ep-pill.is-missing {
+  color: var(--warn);
+  border-color: var(--border);
+}
+
+.sec-ep-date {
+  font-size: 11px;
+  color: var(--text-dim2);
+  flex-shrink: 0;
+}
+
+/* An absent quality reads as a dash with no badge. Its own class so it never
+   collides with the date — a selector matching both would let a test pass on
+   the wrong fact. */
+.sec-ep-qual {
+  font-size: 11px;
+  color: var(--text-dim2);
+  flex-shrink: 0;
+}
+
+.sec-q-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sec-q-tag.is-4k {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--info) 45%, transparent);
+}
+
+/* The monitored flag: the same quiet chip voice as the quality tag, drawn
+   ONLY when the listing carried the field — an absent flag is unknown, and
+   unknown wears nothing (never "Sin monitorear"). */
+.sec-mon-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.sec-ep-path {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-dim2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+
+/* The Archivos listing keeps the section's table voice; the path column may
+   hold long names, so it wraps instead of clipping. */
+.sec-files-table {
+  table-layout: auto;
+}
+
+.sec-files-table td {
+  font-size: 12px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.sec-files-table .sec-file-name {
+  /* The path-bearing cell: a file's own name is a machine fact, and the
+     C-06 token contract gives machine facts `--mono`. Size and date keep the
+     normal font — they are read as quantities, not identifiers. */
+  font-family: var(--mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* T4 (S2/S3): on-demand ffprobe — «Analizar» per file/section, its running
+   label, and the S3 spec block under each section. */
+.sec-analyze {
+  margin: 0;
+  padding: 3px 12px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sec-analyze:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sec-analyze-row {
+  margin: 0 0 8px;
+}
+
+.sec-analyze-running {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sec-probe-spec {
+  margin: 8px 0 4px;
+  padding: 10px 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+.sec-probe-spec p {
+  margin: 0;
+}
+
+.sec-probe-spec strong,
+.sec-probe-spec code {
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+/* ---- Implementation notes ---- */
+.sec-notes {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+}
+
+.sec-notes h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.sec-notes ol {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.sec-notes li {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.sec-notes li strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---- Responsive ---- */
+/* 1280 is the unified desktop breakpoint (was 1180): the same width where
+   the Seguimiento board drops 4 → 2 columns. Stacking here can only make the
+   split safer on narrow desktops — the two-pane band starts below it. */
+@media (max-width: 1280px) {
+  /* Stacking beats every ratio — the scoped overrides are more specific
+     than `.sec-split`, so they must collapse here too, or the narrow
+     viewport would keep two columns the two-pane band cannot hold. */
+  .sec-split,
+  .sec-peliculas .sec-split,
+  .sec-series .sec-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

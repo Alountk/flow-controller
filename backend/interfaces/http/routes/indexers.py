@@ -545,30 +545,87 @@ def _source_task(source: str, query: str, indexer_ids: frozenset[int] | None):
     return _SOURCE_TASKS[source](query)
 
 
+def _unique_queries(primary: str, extra_queries: list[str] | None) -> list[str]:
+    """Deduplicate search queries case-insensitively while preserving order."""
+    queries = [primary]
+    seen = {primary.casefold()}
+    for item in extra_queries or []:
+        if not isinstance(item, str):
+            continue
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+        key = cleaned.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        queries.append(cleaned)
+    return queries
+
+
+def _row_dedup_key(row: dict) -> tuple:
+    """Deduplicate identical releases returned across multi-language queries."""
+    source = row.get("source")
+    ident = row.get("guid") or row.get("link")
+    if ident:
+        return (source, ident)
+    return (source, row.get("name"), row.get("size"))
+
+
 async def search_sources(
-    query: str, sources=None, indexer_ids=None, *, raw_counts: bool = False
+    query: str,
+    sources=None,
+    indexer_ids=None,
+    *,
+    raw_counts: bool = False,
+    extra_queries: list[str] | None = None,
 ) -> dict:
     """The fan-out over our own sources — serves BOTH `POST /api/indexers/search` and the calendar release job (S1). `raw_counts` adds the per-source pre-relevance tallies the calendar's honest detail needs."""
     selected = selected_sources(sources)
     indexer_ids = selected_indexer_ids(indexer_ids)
+    queries = _unique_queries(query, extra_queries)
+    pairs = [(source, q) for source in selected for q in queries]
 
     outcomes = await asyncio.gather(
-        *(_source_task(source, query, indexer_ids) for source in selected),
+        *(_source_task(source, q, indexer_ids) for source, q in pairs),
         return_exceptions=True,
     )
     results: list[dict] = []
-    skipped: list[dict] = []
-    raw_seen: dict[str, int] = {}
-    answered = False
-    for source, outcome in zip(selected, outcomes):
-        if isinstance(outcome, BaseException):
-            skipped.append({"source": source, "reason": _skip_reason(outcome)})
-            continue
-        answered = answered or outcome["ok"]
-        skipped.extend(outcome["skipped"])
-        raw_seen[source] = len(outcome["rows"])
-        results.extend(row for row in outcome["rows"] if _is_relevant(query, row["name"]))
+    seen_rows: set[tuple] = set()
+    raw_seen: dict[str, int] = {source: 0 for source in selected}
+    source_ok: dict[str, bool] = {source: False for source in selected}
+    source_skips: dict[str, list[dict]] = {source: [] for source in selected}
 
+    for (source, q), outcome in zip(pairs, outcomes):
+        if isinstance(outcome, BaseException):
+            source_skips[source].append({"source": source, "reason": _skip_reason(outcome)})
+            continue
+        source_ok[source] = source_ok[source] or outcome["ok"]
+        source_skips[source].extend(outcome["skipped"])
+        raw_seen[source] += len(outcome["rows"])
+        for row in outcome["rows"]:
+            if not _is_relevant(q, row["name"]):
+                continue
+            key = _row_dedup_key(row)
+            if key in seen_rows:
+                continue
+            seen_rows.add(key)
+            results.append(row)
+
+    skipped: list[dict] = []
+    seen_skips: set[tuple[str | None, str | None]] = set()
+    for source in selected:
+        # Single-endpoint sources (amule/prowlarr) should not report skipped if
+        # another query for the same source succeeded.
+        if len(queries) > 1 and source != "torznab" and source_ok[source]:
+            continue
+        for entry in source_skips[source]:
+            skip_key = (entry.get("source"), entry.get("reason"))
+            if skip_key not in seen_skips:
+                seen_skips.add(skip_key)
+                skipped.append(entry)
+
+    answered = any(source_ok.values())
     if results or answered:
         answer = {"ok": True, "results": results, "skipped": skipped}
         if raw_counts:
@@ -589,7 +646,7 @@ async def search_sources(
 async def search_indexers(body: dict, _key: str = Depends(verify_api_key)):
     """T4/S4 — ONE query over Torznab + aMule + Prowlarr, in parallel.
 
-    Body `{query, sources?, indexer_ids?}`; every selected source runs
+    Body `{query, extra_queries?, sources?, indexer_ids?}`; every selected source runs
     concurrently (`asyncio.gather(..., return_exceptions=True)` per source)
     and answers its own rows and its own `skipped` entries, so one source's
     failure or absence NEVER discards another's results. `indexer_ids`
@@ -607,6 +664,19 @@ async def search_indexers(body: dict, _key: str = Depends(verify_api_key)):
     query = raw_query.strip() if isinstance(raw_query, str) else ""
     if not query:
         raise HTTPException(400, "query is required")
+    raw_extra = body.get("extra_queries")
+    extra_queries = (
+        [q.strip() for q in raw_extra if isinstance(q, str) and q.strip()]
+        if isinstance(raw_extra, list)
+        else None
+    )
+    if extra_queries:
+        return await search_sources(
+            query,
+            body.get("sources"),
+            body.get("indexer_ids"),
+            extra_queries=extra_queries,
+        )
     return await search_sources(query, body.get("sources"), body.get("indexer_ids"))
 
 

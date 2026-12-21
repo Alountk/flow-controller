@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
+import { readCssBundle } from '../contracts/readCssBundle.ts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ComponentType } from 'react'
 import { Peliculas } from '../../pages/Peliculas.tsx'
@@ -19,7 +19,7 @@ import { Series } from '../../pages/Series.tsx'
  *   stacking still collapses EVERY scoped rule to one column.
  */
 
-const sectionsCss = readFileSync('src/pages/Sections.css', 'utf8')
+const sectionsCss = readCssBundle('src/pages/Sections.css')
 
 /** Drop comments so commented-out CSS cannot satisfy the contract. */
 function stripComments(source: string): string {

@@ -1,11 +1,12 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { Topbar } from '../../app/Topbar.tsx'
 
 describe('Topbar', () => {
   it('renders the title and the live indicator', () => {
     render(<Topbar title="Dashboard" loading={false} lastUpdated={null} />)
 
+    expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.getByText('Dashboard')).toBeInTheDocument()
     expect(screen.getByText('En vivo')).toBeInTheDocument()
   })
@@ -56,5 +57,21 @@ describe('Topbar', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Acción' })).toBeInTheDocument()
+  })
+
+  it('renders a mobile menu trigger only when onOpenMenu is provided', () => {
+    const onOpenMenu = vi.fn()
+    const { container, rerender } = render(<Topbar title="Dashboard" loading={false} lastUpdated={null} />)
+
+    expect(container.querySelector('.topbar-menu')).toBeNull()
+
+    rerender(
+      <Topbar title="Dashboard" loading={false} lastUpdated={null} onOpenMenu={onOpenMenu} menuOpen={true} />,
+    )
+    const button = container.querySelector('.topbar-menu')
+    expect(button).toHaveAttribute('aria-label', 'Abrir menú')
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(button!)
+    expect(onOpenMenu).toHaveBeenCalledOnce()
   })
 })

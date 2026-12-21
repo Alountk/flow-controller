@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Icon } from '../shared/ui/Icon.tsx'
 import './Topbar.css'
 
 interface Props {
@@ -8,14 +9,29 @@ interface Props {
   loading: boolean
   lastUpdated: number | null
   right?: ReactNode
+  onOpenMenu?: () => void
+  menuOpen?: boolean
 }
 
-export function Topbar({ title, subtitle, loading, lastUpdated, right }: Props) {
+export function Topbar({ title, subtitle, loading, lastUpdated, right, onOpenMenu, menuOpen = false }: Props) {
   return (
-    <div className="topbar">
-      <div className="topbar-left">
-        <h1 className="topbar-title">{title}</h1>
-        {subtitle && <p className="topbar-subtitle">{subtitle}</p>}
+    <header className="topbar">
+      <div className="topbar-start">
+        {onOpenMenu && (
+          <button
+            type="button"
+            className="topbar-menu"
+            onClick={onOpenMenu}
+            aria-label="Abrir menú"
+            aria-expanded={menuOpen}
+          >
+            <Icon name="menu" size={20} />
+          </button>
+        )}
+        <div className="topbar-left">
+          <h1 className="topbar-title">{title}</h1>
+          {subtitle && <p className="topbar-subtitle">{subtitle}</p>}
+        </div>
       </div>
       <div className="topbar-right">
         <span className="topbar-status">
@@ -29,6 +45,6 @@ export function Topbar({ title, subtitle, loading, lastUpdated, right }: Props) 
         )}
         {right}
       </div>
-    </div>
+    </header>
   )
 }
