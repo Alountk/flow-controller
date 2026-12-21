@@ -19,10 +19,10 @@ import logging
 import os
 import sqlite3
 import threading
-import time
 from pathlib import Path
 
 from infrastructure import (
+    history_acks_notices,
     history_amule_downloads,
     history_auto_copy,
     history_indexers,
@@ -647,19 +647,7 @@ def acknowledge_blocked(key: str) -> bool:
     the store is unavailable — the route reports that honestly instead of
     claiming a clear that would not survive the next poll.
     """
-    with _lock:
-        if _conn is None:
-            return False
-        try:
-            _conn.execute(
-                "INSERT OR REPLACE INTO blocked_acks (key, acked_at) VALUES (?, ?)",
-                (key, time.time()),
-            )
-            _conn.commit()
-            return True
-        except sqlite3.Error as exc:
-            log.warning("Could not acknowledge blocked trace %s: %s", key, exc)
-            return False
+    return history_acks_notices.acknowledge_blocked(_conn, _lock, key)
 
 
 def blocked_acks() -> set[str]:
@@ -669,14 +657,7 @@ def blocked_acks() -> set[str]:
     list must show the blocked traces again, never hide them — hiding what you
     cannot read is the failure mode that loses a real blockage.
     """
-    with _lock:
-        if _conn is None:
-            return set()
-        try:
-            return {row[0] for row in _conn.execute("SELECT key FROM blocked_acks")}
-        except sqlite3.Error as exc:
-            log.warning("Could not read blocked acknowledgements: %s", exc)
-            return set()
+    return history_acks_notices.blocked_acks(_conn, _lock)
 
 
 # ── Probe results («ffprobe-masivo» T1/S1) ───────────────────────────────────
@@ -773,45 +754,12 @@ def notice_states(keys: list[tuple[str, str]]) -> dict[tuple[str, str], tuple[in
     opposite — treating "I don't know" as "already sent" — would swallow the
     aviso silently.
     """
-    if not keys:
-        return {}
-    with _lock:
-        if _conn is None:
-            return {}
-        try:
-            out: dict[tuple[str, str], tuple[int, int]] = {}
-            for chunk_start in range(0, len(keys), 200):
-                chunk = keys[chunk_start:chunk_start + 200]
-                rows = _conn.execute(
-                    "SELECT key, notice, ok, attempts FROM download_notices WHERE "
-                    + " OR ".join("(key = ? AND notice = ?)" for _ in chunk),
-                    [value for pair in chunk for value in pair],
-                ).fetchall()
-                out.update({(r[0], r[1]): (int(r[2]), int(r[3])) for r in rows})
-            return out
-        except sqlite3.Error as exc:
-            log.warning("Could not read download notices: %s", exc)
-            return {}
+    return history_acks_notices.notice_states(_conn, _lock, keys)
 
 
 def record_notice_attempt(key: str, notice: str, *, ok: bool) -> None:
     """Add one attempt. A success sticks; attempts keep counting either way."""
-    with _lock:
-        if _conn is None:
-            return
-        try:
-            _conn.execute(
-                "INSERT INTO download_notices (key, notice, ok, attempts, updated_at) "
-                "VALUES (?, ?, ?, 1, ?) "
-                "ON CONFLICT(key, notice) DO UPDATE SET "
-                "  ok = MAX(ok, excluded.ok), "
-                "  attempts = attempts + 1, "
-                "  updated_at = excluded.updated_at",
-                (key, notice, 1 if ok else 0, time.time()),
-            )
-            _conn.commit()
-        except sqlite3.Error as exc:
-            log.warning("Could not record download notice: %s", exc)
+    history_acks_notices.record_notice_attempt(_conn, _lock, key, notice, ok=ok)
 
 
 def record_rename(
