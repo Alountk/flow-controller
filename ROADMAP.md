@@ -57,9 +57,20 @@ visual de dónde se corta el flujo y acciones directas de remediación.
 - [x] Extraer `FilePicker.tsx` desde `MediaMixer.tsx` (#420)
 - [x] Extraer `features/release-search/helpers.ts` + `helpers.test.ts` desde `ReleaseSearchModal.tsx` y estabilizar timeout de `seguimientoJump.test.tsx` (#421)
 
-### Pendiente (posible Oleada 4)
-- [ ] Backend — últimos repos pequeños en `sqlite_history.py` (`amule_downloads`, `blocked_acks`, `notices`) y modularizar `arr_client.py` (1.932), `amule_ec_client.py` (1.192), `routes_mixer.py` (1.138) y `media_mixer.py` (1.043)
-- [ ] Frontend — seguir dividiendo `ReleaseSearchModal.tsx` (1.283), `MediaMixer.tsx` (1.093), `IndexadoresSection.tsx` (991), `Series.tsx` (978), `Settings.tsx` (912) y `Peliculas.tsx` (897)
+### Oleada 4 y PRs pendientes (completada — PRs #383, #384, #422–#426)
+- [x] `fix(scan)`: filtrado por palabras a través de separadores y barra de resultados compacta (#383)
+- [x] `feat(auth)`: reset de contraseña vía `FC_RESET_PASSWORD` con marcador `scrypt` y `_ready` diferido (#384)
+- [x] Documentación de oleada 3 sincronizada (#422)
+- [x] Extraer `history_amule_downloads.py` (#423) y `history_acks_notices.py` (#424) — todos los repositorios SQLite viven ya en `history_*.py` (`sqlite_history.py` baja a 825 líneas)
+- [x] Extraer `features/mixer/trackHelpers.ts` + `trackHelpers.test.ts` (#425) — `MediaMixer.tsx` baja a 1.035 líneas
+- [x] Extraer `features/release-search/ReleaseFiltersBar.tsx` (#426) — `ReleaseSearchModal.tsx` baja a 1.213 líneas
+
+### Oleada 5 (en curso)
+- [ ] Extraer helpers puros de metadatos de película desde `arr_client.py` (1.932 líneas)
+- [ ] Extraer helpers/constantes desde `IndexadoresSection.tsx` (991 líneas) + tests unitarios
+- [ ] Extraer `SeriesEpisodesPanel.tsx` desde `Series.tsx` (978 líneas)
+- [ ] Extraer `CalidadMovies.tsx` desde `Peliculas.tsx` (897 líneas)
+- [ ] Extraer `LogsSection` y botones de prueba desde `Settings.tsx` (912 líneas)
 
 ## Próximas fases de producto
 
