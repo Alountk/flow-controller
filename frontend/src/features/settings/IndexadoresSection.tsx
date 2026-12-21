@@ -43,7 +43,6 @@
 
 import { Icon } from '../../shared/ui/Icon.tsx'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog.tsx'
-import type { IconName } from '../../shared/ui/iconPaths.ts'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -57,7 +56,6 @@ import {
   downloadIndexer,
   type IndexerRow,
   type IndexerInput,
-  type IndexerCaps,
   type IndexerTestResult,
   type IndexerSearchRow,
   type IndexerSearchSource,
@@ -66,121 +64,20 @@ import {
 import { toast } from '../../shared/utils/toast.ts'
 import { fetchServices } from '../../shared/api/services.ts'
 import { slug } from '../../shared/utils/slug.ts'
+import {
+  CATEGORY_IDS,
+  CATEGORY_ITEMS,
+  CHIP_ICON,
+  EMPTY_FORM,
+  GROUP_TITLE,
+  INTEGRATED_SOURCES,
+  buildCategoriesCsv,
+  capsCategories,
+  formatSize,
+  groupBySource,
+  parseCategories,
+} from './indexersHelpers.ts'
 import './Settings.css'
-
-/**
- * stitch-13 agrupa los resultados por FUENTE («Resultados de Prowlarr»,
- * «Resultados Torznab directos», «Resultados daemon aMule (eD2k/Kad)») y el
- * indexador de cada fila viaja en su badge. El orden de los grupos es el de
- * llegada de las filas (el del mockup refleja sus datos, no una regla).
- */
-function groupBySource(rows: IndexerSearchRow[]): Map<string, IndexerSearchRow[]> {
-  const map = new Map<string, IndexerSearchRow[]>()
-  for (const row of rows) {
-    const key = row.source
-    if (!map.has(key)) map.set(key, [])
-    map.get(key)!.push(row)
-  }
-  return map
-}
-
-/** Los títulos de grupo, literales del diseño; fuente desconocida → honesto. */
-const GROUP_TITLE: Record<string, string> = {
-  torznab: 'Resultados Torznab directos',
-  prowlarr: 'Resultados de Prowlarr',
-  amule: 'Resultados daemon aMule (eD2k/Kad)',
-}
-
-/** Glifo del chip de fuente (decorativo para el nombre accesible: el chip
- *  se llama «torznab», no «lenguaje torznab»). */
-const CHIP_ICON: Record<IndexerSearchSource, IconName> = {
-  torznab: 'language',
-  amule: 'download',
-  prowlarr: 'search',
-}
-
-function formatSize(size: number | null): string {
-  if (size == null) return ''
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = size
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit++
-  }
-  return `${unit === 0 || value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
-}
-
-function capsCategories(caps: IndexerCaps | undefined): string {
-  const categories = caps?.categories
-  if (!Array.isArray(categories) || categories.length === 0) return ''
-  const names = categories.map((c) => c?.name).filter(Boolean)
-  return names.length > 0 ? ` · Categorías: ${names.join(', ')}` : ''
-}
-
-const EMPTY_FORM = { name: '', url: '', api_key: '', categories: '' }
-
-/** S3 («config-submenu» T4/L2): the «Categorías» checkbox grid. Every box
- * shows name AND id («Películas 2000» = name «Películas», id 2000).
- * «Todas (sin filtro)» is not in this list: it is the empty csv. */
-const CATEGORY_ITEMS = [
-  { id: '2000', name: 'Películas' },
-  { id: '2010', name: 'Películas HD' },
-  { id: '2020', name: '3D' },
-  { id: '2045', name: 'Remux' },
-  { id: '5000', name: 'Series' },
-  { id: '5010', name: 'Series HD' },
-  { id: '5070', name: 'Anime' },
-  { id: '5040', name: 'Documentales' },
-  { id: '3000', name: 'Música' },
-  { id: '3030', name: 'Audiolibros' },
-  { id: '4000', name: 'Libros' },
-  { id: '1000', name: 'Consola' },
-]
-
-const CATEGORY_IDS = new Set(CATEGORY_ITEMS.map((c) => c.id))
-
-/** Checked ids from the csv, in stored order. `[]` ⇔ «Todas» checked. */
-function parseCategories(csv: string | undefined): string[] {
-  return (csv ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-}
-
-/** Rebuild the csv: standard ids in CATEGORY_ITEMS order, then unknown ids
- * (custom 100xxx, …) in their stored order — stable regardless of click
- * order, and a custom id NEVER disappears: dropping a user's stored id would
- * be data loss (S3 round-trip rule). */
-function buildCategoriesCsv(ids: string[]): string {
-  const ordered: string[] = []
-  const seen = new Set<string>()
-  for (const item of CATEGORY_ITEMS) {
-    if (ids.includes(item.id) && !seen.has(item.id)) {
-      ordered.push(item.id)
-      seen.add(item.id)
-    }
-  }
-  for (const id of ids) {
-    if (!CATEGORY_IDS.has(id) && !seen.has(id)) {
-      ordered.push(id)
-      seen.add(id)
-    }
-  }
-  return ordered.join(',')
-}
-
-/** T7/S5 — «Fuentes integradas»: fuentes de primer nivel que la búsqueda
- *  unificada consulta directamente (el fan-out ya las llama en paralelo).
- *  NO son endpoints Torznab ni filas del registro (éste sigue siendo sólo
- *  Torznab): aMule se configura en la pestaña aMule (fila accionable →
- *  onOpenGeneral) y
- *  Prowlarr llegará con la importación del paso 5 (fila estática — aquí NO se
- *  inventa una acción; su affordance disabled-honesto es el de la cabecera). */
-const INTEGRATED_SOURCES = [
-  { key: 'amule', name: 'aMule (EC)', action: 'Configurar en la pestaña aMule (EC directo)' },
-  { key: 'prowlarr', name: 'Prowlarr', action: null },
-] as const
 
 export function IndexadoresSection({
   onOpenGeneral,
