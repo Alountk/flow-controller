@@ -132,6 +132,7 @@ La primera pantalla de la aplicación es la cuenta: en una instalación nueva se
 
 - **Instalaciones que ya tenían `API_KEY`:** al abrir la aplicación se pide crear el administrador y, **una sola vez**, esa API key como prueba de que la instalación es tuya. Después la key deja de usarse en la interfaz.
 - **La API key sigue siendo un token opcional para scripts:** `X-Api-Key: <clave>` autoriza las rutas `/api/*`, igual que la sesión. Ya no se acepta en la URL del stream de eventos (`/api/events?key=`).
+- **Restablecer contraseña:** define `FC_RESET_PASSWORD=<nueva_contraseña>` (mínimo 8 caracteres; **es la contraseña nueva, no un flag booleano**), reinicia el backend y **quítala después** de entrar. El cambio cierra todas las sesiones abiertas y guarda un marcador (`reset_marker`) para no volver a sobrescribirla en reinicios posteriores con el mismo valor.
 - **Si `auth.db` se corrompe o queda ilegible** la aplicación se queda cerrada (nunca abierta) y el login responde 503 hasta que el fichero vuelva a poder leerse. Borrar `auth.db` reabre la creación del administrador.
 - **Limitación conocida:** el límite de intentos fallidos es por dirección IP; detrás de un proxy inverso todos los clientes comparten la del proxy.
 
@@ -153,6 +154,7 @@ Copia `backend/.env.example` a `backend/.env` y rellena:
 | `AMULE_WATCHDOG_INTERVAL` | Segundos entre canarios de búsqueda EC (default: `60`) |
 | `SAFE_MODE` | `true` para bloquear acciones destructivas |
 | `FOLDER_OUTPUT_MIXED` | Ruta de salida para archivos mixeados (default: `/mnt/storage/mixed`) |
+| `FC_RESET_PASSWORD` | Nueva contraseña de administrador (mínimo 8 caracteres, no booleano); se aplica una sola vez por valor y conviene quitarla tras reiniciar |
 
 ## API
 

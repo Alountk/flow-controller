@@ -75,7 +75,7 @@ visual de dónde se corta el flujo y acciones directas de remediación.
 
 ## Próximas fases de producto
 
-- [ ] **Notificaciones** (Telegram/email) ante cortes persistentes o imports bloqueados
+- [x] **Notificaciones (`ntfy`)** para descargas terminadas, importadas, `importBlocked` y descargas con error (`failed` / `downloadFailed`, prioridad alta y dedup persistente en `download_notices`; #434)
 - [ ] **Métricas históricas** (uptime, latencia por servicio, tasa de éxito de imports)
 
 ## Trazabilidad del flujo

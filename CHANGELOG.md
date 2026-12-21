@@ -14,6 +14,7 @@ Registro de cambios relevantes del proyecto. Formato basado en [Keep a Changelog
 - Índice SQLite `idx_own_grabs_grabbed_at` para acelerar consultas por ventana temporal en `own_grabs` ([#394](https://github.com/Alountk/flow-controller/pull/394)).
 - Filtro de resultados del escaneo por palabras normalizadas (separadores `.`, `_`, `-`) y barra de resultados compacta ([#383](https://github.com/Alountk/flow-controller/pull/383)).
 - Restablecimiento de contraseña desde `FC_RESET_PASSWORD`, con marcador guardado en `scrypt`, migración desde SHA-256 heredado y `_ready = True` diferido hasta completar el reset ([#384](https://github.com/Alountk/flow-controller/pull/384)).
+- Alertas `ntfy` de prioridad alta (`priority=4`, `tags=["warning"]`) para `importBlocked`, `failed` y `downloadFailed` con dedup persistente y tope de 3 intentos (`NOTICE_BLOCKED = "blocked"`), corrigiendo además `notifier.send(..., priority: int | None)` según la API JSON de `ntfy` ([#434](https://github.com/Alountk/flow-controller/pull/434)).
 
 ### Changed
 - Layout principal actualizado a `100dvh` (con fallback `100vh`), eliminada regla muerta `grid-template-columns: 1fr` y añadidas etiquetas `color-scheme`/`theme-color` light/dark en `index.html` ([#388](https://github.com/Alountk/flow-controller/pull/388)).
