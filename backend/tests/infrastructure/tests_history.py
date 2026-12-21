@@ -1489,6 +1489,7 @@ def test_own_grabs_grabbed_at_index_is_used_for_window_queries(tmp_path):
 def test_sqlite_history_uses_explicit_select_columns():
     from pathlib import Path
     from infrastructure import (
+        history_acks_notices,
         history_amule_downloads,
         history_auto_copy,
         history_indexers,
@@ -1501,6 +1502,7 @@ def test_sqlite_history_uses_explicit_select_columns():
 
     for module in (
         history,
+        history_acks_notices,
         history_amule_downloads,
         history_auto_copy,
         history_indexers,
