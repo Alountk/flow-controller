@@ -11,17 +11,28 @@ import {
   type ReleaseSearchTask,
 } from '../../shared/api/releases.ts'
 import { grabCalendarRelease, fetchGrabStatus, type GrabTask } from '../../shared/api/grabs.ts'
-import { apiFetch } from '../../shared/api/auth.ts'
 import { slug } from '../../shared/utils/slug.ts'
 import { fetchIndexers } from '../../shared/api/indexers.ts'
 import { browsePath } from '../../shared/api/files.ts'
-import type { BrowseResponse, FileItem } from '../../shared/types.ts'
+import type { FileItem } from '../../shared/types.ts'
 import { FileExplorer } from '../../shared/ui/FileExplorer.tsx'
 import { ReleaseResultsTable } from './ReleaseResultsTable.tsx'
 import type { SortState } from '../../shared/utils/releaseTable.ts'
 import { looksThreeD } from '../../shared/utils/threeD.ts'
-import { fromName } from '../../shared/utils/resolution.ts'
 import { toast } from '../../shared/utils/toast.ts'
+import {
+  SD_QUALITY,
+  baseName,
+  fetchOwnGrabs,
+  fetchRoutingFolders,
+  fetchRoutingListing,
+  grabsIdKindOf,
+  inFolder,
+  ownEntryClass,
+  type OwnClass,
+} from './helpers.ts'
+
+export { fetchOwnGrabs, grabsIdKindOf }
 import {
   NO_RELEASE_FILTERS,
   collectLanguages,
@@ -91,95 +102,6 @@ const SEARCH_TIMEOUT = 240 // seconds — must match backend REQUEST_TIMEOUT * 4
  *  terminal-set idea TraceActions applies to copy tasks. */
 const TERMINAL_STATUSES = ['done', 'error']
 
-/** Radarr's spellings of a below-1080 quality, for when nothing was measured. */
-const SD_QUALITY = /\b(720p|576p|480p|360p)\b|\bsdtv\b|\bdvd/i
-
-
-/** The label a row groups AND filters under (S5): its indexer's own label;
- *  when the label IS the source (aMule rows) or the source gave none, the
- *  source names it. One definition — the groups, the select's options and the
- *  filter all read the row through this. */
-
-
-interface RoutingFolders {
-  path4k: string
-  path3d: string
-}
-
-/** The two routing folders, from GET /api/settings — the same document
- *  backend/config.py rebuilds PATH_4K/PATH_3D from, and the exact one the
- *  Calidad view already reads. Shared ['routing-folders'] key, so a section
- *  that opened Calidad first never fetches this twice. */
-async function fetchRoutingFolders(): Promise<RoutingFolders> {
-  const res = await apiFetch('/api/settings', {})
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const body = (await res.json()) as { paths?: { path_4k?: string; path_3d?: string } }
-  return {
-    path4k: (body.paths?.path_4k ?? '').trim(),
-    path3d: (body.paths?.path_3d ?? '').trim(),
-  }
-}
-
-/** One row of GET /api/grabs — a download THIS app made for ONE title, oldest
- *  first. `quality` and `destination` are null on rows older than those
- *  columns: null is unknown, never "" — an empty quality name must not be
- *  rendered as if the arr had reported it. */
-interface OwnGrab {
-  quality: string | null
-  destination: string | null
-  grabbed_at: number | null
-}
-
-/** The query parameter each id kind is asked under — the exact names
- *  GET /api/grabs accepts, one per kind, so a Series card can never be
- *  mistaken for an episode by a string built from `type` alone. */
-const GRABS_ID_PARAM: Record<ReleaseIdKind, string> = {
-  movie: 'movie_id',
-  episode: 'episode_id',
-  series: 'series_id',
-}
-
-/** Which id kind a `ReleaseSearchItem` carries — one rule for every caller
- *  of the request history: the surface knows better than `type` can say. */
-export function grabsIdKindOf(item: Pick<ReleaseSearchItem, 'type' | 'idKind'>): ReleaseIdKind {
-  return item.idKind ?? (item.type === 'movie' ? 'movie' : 'episode')
-}
-
-/** The app's own requests for ONE title — the Historial tab's source of
- *  truth. Anything that is not a real answer (HTTP failure, the `error`
- *  field the backend reports when the history cannot be read, a body
- *  without the `grabs` array) THROWS: a failed read is "unknown", never
- *  `[]` — `[]` would say "we have nothing", which is the misread this
- *  honest-failure rule exists to prevent. Requests never feed the tags. */
-export async function fetchOwnGrabs(
-  source: string,
-  kind: ReleaseIdKind,
-  id: number,
-): Promise<OwnGrab[]> {
-  const res = await apiFetch(
-    `/api/grabs?source=${encodeURIComponent(source)}&${GRABS_ID_PARAM[kind]}=${id}`,
-    {},
-  )
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const body = (await res.json()) as { grabs?: OwnGrab[]; error?: string }
-  if (body.error || !Array.isArray(body.grabs)) {
-    throw new Error(body.error || `HTTP ${res.status}`)
-  }
-  return body.grabs
-}
-
-/** The top-level entries of ONE routing folder — the third source behind the
- *  has-file tags. An unreadable folder (`ok: false`: not a directory, no
- *  permission) throws for the same reason a transport failure does: it must
- *  leave the tags untouched instead of reading as "the folder is empty". */
-async function fetchRoutingListing(folder: string): Promise<FileItem[]> {
-  const res = await apiFetch(`/api/files/browse?path=${encodeURIComponent(folder)}`, {})
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const body = (await res.json()) as BrowseResponse
-  if (!body.ok || !Array.isArray(body.items)) throw new Error(body.error || `HTTP ${res.status}`)
-  return body.items
-}
-
 /**
  * The panel's results, per ITEM, across the tab switches that unmount it.
  *
@@ -197,54 +119,6 @@ const panelResults = new Map<
 >()
 
 const LIBRARY = 'Biblioteca (la del arr)'
-
-/**
- * True when `path` is `folder` or lives under it. An unconfigured folder ("")
- * matches nothing: empty means "not configured", never "everything". Same rule
- * the Calidad views already read `path_4k`/`path_3d` membership with, kept
- * local because both of those keep their own copy too.
- */
-function inFolder(path: string, folder: string): boolean {
-  if (!path || !folder) return false
-  const root = folder.endsWith('/') ? folder.slice(0, -1) : folder
-  return path === root || path.startsWith(`${root}/`)
-}
-
-/**
- * The name `path` ends in — the string this app's copies keep at the FRONT of
- * their entry name inside a routing folder: `path_4k/<name>/<file>` after the
- * rename logic, and `path_4k/<name>….mkv` flat for the historical copies, so
- * a prefix test covers both layouts (exact equality would miss every flat
- * one). A path with no segments yields "", which must never be used as a
- * prefix: every string starts with "", so an absent `path` would "find" a
- * copy of this title in every entry of every folder.
- */
-function baseName(path: string): string {
-  const clean = path.replace(/\/+$/, '')
-  const at = clean.lastIndexOf('/')
-  return at === -1 ? clean : clean.slice(at + 1)
-}
-
-/** What a video entry of the movie's own folder proves: the name's own token,
- *  else the library default 1080 — fileSections' rule for a tokenless file there. */
-function ownEntryClass(entry: FileItem): OwnClass | null {
-  if (entry.is_dir || entry.is_video === false) return null
-  if (looksThreeD(entry.name)) return '3D'
-  switch (fromName(entry.name)) {
-    case '2160':
-      return '4K'
-    case '1080':
-      return '1080'
-    case '720':
-    case '576':
-    case '480':
-      return 'SD'
-    default:
-      return '1080'
-  }
-}
-
-type OwnClass = '1080' | '4K' | '3D' | 'SD'
 
 /**
  * One component, two presentations.
