@@ -220,10 +220,13 @@ flow-controller/
 │   ├── application/           # Puertos, gateways y casos de uso
 │   ├── infrastructure/        # Clientes HTTP/EC/SQLite y repositorios history_*.py
 │   │   ├── sqlite_history.py  # Fachada y dueño único de (_conn, _lock)
+│   │   ├── history_auto_copy.py
 │   │   ├── history_indexers.py
-│   │   ├── history_own_grabs.py
 │   │   ├── history_movie_classes.py
-│   │   └── history_auto_copy.py
+│   │   ├── history_operations.py
+│   │   ├── history_own_grabs.py
+│   │   ├── history_probes.py
+│   │   └── history_renames.py
 │   ├── interfaces/http/       # Rutas FastAPI, middleware y rate limit
 │   ├── tests/                 # Suite pytest descubierta por backend/pytest.ini
 │   ├── requirements.txt
