@@ -100,4 +100,21 @@ describe('Calendar "descarga pedida" mark', () => {
     expect(document.querySelectorAll('.calendar-grabbed')).toHaveLength(0)
     expect(document.querySelector('.calendar-card.status-grabbed')).toBeNull()
   })
+
+  it('exposes interactive cards to keyboard users', async () => {
+    mockFetch(calendarItem(null))
+    const onSelect = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Calendar onSelect={onSelect} />
+      </QueryClientProvider>,
+    )
+
+    const card = (await screen.findByText('Calendar Movie')).closest('.calendar-card') as HTMLElement
+    expect(card).toHaveAttribute('role', 'button')
+    expect(card).toHaveAttribute('tabindex', '0')
+    card.focus()
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
 })

@@ -114,17 +114,31 @@ export function Calendar({ type, onSelect }: CalendarProps) {
               <div className="calendar-day-items">
                 {items.map((item) => {
                   const grabbed = formatGrabMark(item.grabbed_at, item.grabbed_destination)
+                  const interactive = Boolean(onSelect || !item.has_file)
+                  const activate = () => {
+                    // A caller that selects gets EVERY card; standalone,
+                    // only a missing one opens the overlay — as ever.
+                    if (onSelect) onSelect(item)
+                    else if (!item.has_file) setScanItem(item)
+                  }
                   return (
                     <div
                       key={`${item.source}-${item.id}`}
                       className={`calendar-card ${item.has_file ? 'status-ok' : 'status-pending'}${grabbed ? ' status-grabbed' : ''}`}
-                      onClick={() => {
-                        // A caller that selects gets EVERY card; standalone,
-                        // only a missing one opens the overlay — as ever.
-                        if (onSelect) onSelect(item)
-                        else if (!item.has_file) setScanItem(item)
-                      }}
-                      style={onSelect || !item.has_file ? { cursor: 'pointer' } : undefined}
+                      role={interactive ? 'button' : undefined}
+                      tabIndex={interactive ? 0 : undefined}
+                      onClick={interactive ? activate : undefined}
+                      onKeyDown={
+                        interactive
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                activate()
+                              }
+                            }
+                          : undefined
+                      }
+                      style={interactive ? { cursor: 'pointer' } : undefined}
                     >
                       {item.remotePoster && (
                         <img className="calendar-poster" src={item.remotePoster} alt={item.title} />
