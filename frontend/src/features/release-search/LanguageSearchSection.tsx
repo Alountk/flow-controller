@@ -148,6 +148,7 @@ export function LanguageSearchSection({ context }: { context: LanguageSearchCont
         <input
           type="text"
           className="lang-search-input"
+          aria-label="Título en el idioma que quieras"
           placeholder="Título en el idioma que quieras"
           value={query}
           onChange={(e) => {

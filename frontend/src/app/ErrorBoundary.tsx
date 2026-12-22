@@ -35,8 +35,11 @@ export class ErrorBoundary extends Component<Props, State> {
           textAlign: 'center',
         }}>
           <h1 style={{ fontSize: '18px', marginBottom: '12px' }}>Algo salió mal</h1>
-          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '16px', maxWidth: '500px' }}>
+          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '8px', maxWidth: '500px' }}>
             {this.state.error?.message || 'Error desconocido'}
+          </p>
+          <p style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '16px', maxWidth: '500px' }}>
+            Recarga la página para volver a intentarlo; si el error persiste, revisa la conexión o los logs.
           </p>
           <button
             onClick={() => { this.setState({ hasError: false, error: null }); window.location.reload() }}

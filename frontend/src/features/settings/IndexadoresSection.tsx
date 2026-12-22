@@ -671,10 +671,11 @@ export function IndexadoresSection({
                     className="indexadores-probe-result"
                     role={result.ok ? 'status' : 'alert'}
                   >
+                    <Icon name={result.ok ? 'check' : 'close'} size={14} />{' '}
                     <strong>{name}:</strong>{' '}
                     {result.ok
-                      ? `✅ Conectado — capabilities recibidas${capsCategories(result.caps)}`
-                      : `❌ ${result.detail}`}
+                      ? `Conectado — capabilities recibidas${capsCategories(result.caps)}`
+                      : result.detail}
                   </div>
                 )
               })}

@@ -365,7 +365,19 @@ function FilePane({ roots, index, otherPath, initialPath, onPathChange }: PanePr
 
   return (
     <div className="fm-pane" ref={paneRef}>
-      {error && <div className="fm-error" onClick={() => setError(null)}>{error}</div>}
+      {error && (
+        <div className="fm-error" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="fm-error-dismiss"
+            aria-label="Cerrar error"
+            onClick={() => setError(null)}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      )}
       {toast && <div className="fm-toast">{toast}</div>}
 
       {mismatch && (
@@ -413,6 +425,7 @@ function FilePane({ roots, index, otherPath, initialPath, onPathChange }: PanePr
         <div className="fm-input-row">
           <input
             className="fm-input"
+            aria-label="Nombre de la nueva carpeta"
             placeholder="Nombre de la carpeta..."
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
