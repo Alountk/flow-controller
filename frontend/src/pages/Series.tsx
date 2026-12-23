@@ -1,9 +1,13 @@
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Calendar } from '../features/calendar/Calendar.tsx'
 import { MediaPane, type MediaDetail, type MediaSelection } from '../features/media-pane/MediaPane.tsx'
 import { PanelEpisodes } from '../features/media-pane/SeriesEpisodesPanel.tsx'
 import { ReleaseSearchModal, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
+import { GrabHistory } from '../features/release-search/GrabHistory.tsx'
+import { ScanModal, type ScanItem } from '../features/media-pane/components/ScanModal.tsx'
+import { SeriesV2List } from './SeriesV2List.tsx'
+import { QuickActionsMenu } from './QuickActionsMenu.tsx'
 import { fetchRoutingFolders, type RoutingFolders } from '../features/release-search/helpers.ts'
 import { fetchWholeSeriesCatalog, inFolder, seriesClass, type SeriesClass } from '../features/quality/seriesClass.ts'
 import { episodeTagKey } from '../shared/utils/episodeTag.ts'
@@ -418,6 +422,7 @@ function selectedRowFacts(
   queryClient: QueryClient,
   view: SubView,
   selected: MediaSelection | null,
+  pageMode: boolean,
 ): RowFacts {
   if (!selected) return { state: 'empty' }
   if (view === 'estrenos') {
@@ -442,8 +447,9 @@ function selectedRowFacts(
       seriesId: null,
     }
   }
-  const prefix =
-    view === 'faltantes'
+  const prefix = pageMode
+    ? 'v2-series'
+    : view === 'faltantes'
       ? 'wanted-episodes-infinite'
       : view === 'calidad'
         ? 'calidad-series'
@@ -493,7 +499,19 @@ function PanelHistory({ facts }: { facts: RowFacts }) {
   )
 }
 
-export function Series() {
+interface SeriesProps {
+  /** `'split'` is Series V1: no route reaches it, only its tests (grep `DEPRECATED(v1-split)`). */
+  layout?: 'split' | 'page'
+}
+
+export function Series({ layout = 'split' }: SeriesProps) {
+  // As in Películas: `page` is what the route serves — the detail REPLACES the list.
+  const pageMode = layout === 'page'
+  const [detailOpen, setDetailOpen] = useState(false)
+  // The list stays mounted while hidden; only the window scroll needs restoring.
+  const scrollY = useRef(0)
+  const [quickRelease, setQuickRelease] = useState<ReleaseSearchItem | null>(null)
+  const [quickScan, setQuickScan] = useState<ScanItem | null>(null)
   const [view, setView] = useState<SubView>('biblioteca')
   const [selected, setSelected] = useState<MediaSelection | null>(null)
   // Which detail tab is on screen. A row selection lands on Episodios — the
@@ -507,7 +525,7 @@ export function Series() {
   const queryClient = useQueryClient()
   const uid = useId()
   const active = SUB_VIEWS.find((s) => s.id === view) ?? SUB_VIEWS[0]
-  const facts = selectedRowFacts(queryClient, view, selected)
+  const facts = selectedRowFacts(queryClient, view, selected, pageMode)
   // The header speaks for the marked episode when there is one, and for the
   // selection otherwise — `selected` itself is only read, never rewritten.
   const detail = selected
@@ -515,6 +533,11 @@ export function Series() {
       ? episodeDetail(markedEpisode, selected.detail.title)
       : selected.detail
     : null
+
+  useEffect(() => {
+    if (!pageMode || detailOpen) return
+    window.scrollTo({ top: scrollY.current })
+  }, [pageMode, detailOpen])
 
   function changeView(next: SubView) {
     setView(next)
@@ -534,6 +557,18 @@ export function Series() {
     setDetailTab('Episodios')
   }
 
+  /** Page mode: selecting marks the row, only opening replaces the list. */
+  function markRow(selection: MediaSelection) {
+    selectRow(selection)
+    setDetailOpen(false)
+  }
+
+  function openDetail(selection: MediaSelection) {
+    scrollY.current = window.scrollY
+    selectRow(selection)
+    setDetailOpen(true)
+  }
+
   /** Marking an episode keeps the series selected and sends the panel to the
    *  search that episode needs — the Releases block keys its item on the mark,
    *  not on the series row. */
@@ -542,9 +577,12 @@ export function Series() {
     setDetailTab('Releases')
   }
 
+  const showDetail = !pageMode || (selected !== null && detailOpen)
+
   return (
     <section className="section-shell sec-series">
-      <div className="sec-subtabs" role="tablist" aria-label="Sub-vistas de Series">
+      {/* DEPRECATED(v1-split): V1-only (drawn when `!pageMode`). */}
+      {!pageMode && <div className="sec-subtabs" role="tablist" aria-label="Sub-vistas de Series">
         {SUB_VIEWS.map((s) => (
           <button
             key={s.id}
@@ -559,21 +597,33 @@ export function Series() {
             {s.label}
           </button>
         ))}
-      </div>
+      </div>}
 
-      <div className="sec-split">
+      <div className={pageMode ? 'sec-page' : 'sec-split'}>
         <section
           className="sec-master"
           role="tabpanel"
           id={`${uid}-list`}
-          aria-labelledby={`${uid}-tab-${active.id}`}
+          aria-labelledby={pageMode ? undefined : `${uid}-tab-${active.id}`}
+          hidden={pageMode && detailOpen}
         >
-          <div className="sec-master-head">
-            <span className="sec-master-title">Series</span>
-            <span className="sec-master-sub">{active.label}</span>
-          </div>
+          {/* DEPRECATED(v1-split): V1-only (drawn when `!pageMode`). */}
+          {!pageMode && (
+            <div className="sec-master-head">
+              <span className="sec-master-title">Series</span>
+              <span className="sec-master-sub">{active.label}</span>
+            </div>
+          )}
 
-          {view === 'estrenos' ? (
+          {pageMode ? (
+            <SeriesV2List
+              selectedId={selected?.id ?? null}
+              onSelect={markRow}
+              onOpen={openDetail}
+              onReleases={setQuickRelease}
+              onScan={setQuickScan}
+            />
+          ) : view === 'estrenos' ? (
             // The calendar IS the list of this sub-view — episode items only.
             // It keeps its own date range and navigation; a card click
             // reports the selection instead of opening the release search
@@ -619,7 +669,39 @@ export function Series() {
           )}
         </section>
 
-        <section className="sec-detail" aria-label="Panel de detalle">
+        {showDetail && (
+        <section
+          className={pageMode ? 'sec-detail sec-detail-page' : 'sec-detail'}
+          aria-label="Panel de detalle"
+        >
+          <div className="sec-detail-sticky">
+          {pageMode && selected && (
+            <div className="sec-detail-actions">
+              <QuickActionsMenu
+                items={[
+                  { label: 'Buscar releases', onSelect: () => setDetailTab('Releases') },
+                  {
+                    label: 'Escanear carpeta',
+                    onSelect: () =>
+                      setQuickScan({
+                        type: 'series',
+                        id: selected.id,
+                        title: selected.detail.title,
+                        source: 'sonarr',
+                      }),
+                  },
+                ]}
+              />
+              <button
+                type="button"
+                className="sec-detail-close"
+                aria-label="Cerrar detalle"
+                onClick={() => setDetailOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+          )}
           <div className="sec-detail-head">
             {detail?.poster ? (
               <img
@@ -680,6 +762,7 @@ export function Series() {
               </button>
             ))}
           </div>
+          </div>
 
           {!selected && (
             <p className="sec-empty sec-empty-detail">{PANEL_EMPTY}</p>
@@ -709,12 +792,25 @@ export function Series() {
             <PanelEpisodes facts={facts} marked={markedEpisode} onMark={markEpisode} />
           )}
           {selected && detailTab === 'Archivos' && <PanelFiles facts={facts} />}
-          {selected && detailTab === 'Historial' && <PanelHistory facts={facts} />}
+          {selected && detailTab === 'Historial' &&
+            (pageMode ? (
+              <GrabHistory facts={facts} release={selected.release} />
+            ) : (
+              <PanelHistory facts={facts} />
+            ))}
 
-          <p className="sec-panel-note">{PANEL_NOTE}</p>
+          {!pageMode && <p className="sec-panel-note">{PANEL_NOTE}</p>}
         </section>
+        )}
       </div>
 
+      {quickRelease && (
+        <ReleaseSearchModal item={quickRelease} onClose={() => setQuickRelease(null)} />
+      )}
+      {quickScan && <ScanModal item={quickScan} onClose={() => setQuickScan(null)} />}
+
+      {/* DEPRECATED(v1-split): V1-only (drawn when `!pageMode`). */}
+      {!pageMode && (
       <section className="sec-notes">
         <h3>Notas de implementación</h3>
         <ol>
@@ -725,6 +821,7 @@ export function Series() {
           ))}
         </ol>
       </section>
+      )}
     </section>
   )
 }
