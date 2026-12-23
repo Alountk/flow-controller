@@ -14,7 +14,7 @@ const base = {
 }
 const series = [
   { ...base, id: 1, title: 'Alpha', path: '/tv/Alpha', episode_count: 10, episode_file_count: 10, season_count: 2 },
-  { ...base, id: 2, title: 'Beta', path: '/tv4k/Beta', episode_count: 8, episode_file_count: 5 },
+  { ...base, id: 2, title: 'Beta', path: '/tv4k/Beta', episode_count: 8, episode_file_count: 5, season_count: 1 },
 ]
 
 function ok(body: unknown) {
@@ -54,6 +54,7 @@ describe('SeriesV2List', () => {
 
     expect(screen.getByText('2 series · 1 con faltantes')).toBeInTheDocument()
     expect(screen.getByText('2020 · 10/10 episodios · 2 temporadas')).toBeInTheDocument()
+    expect(screen.getByText('2020 · 5/8 episodios · 1 temporada')).toBeInTheDocument()
     expect(screen.getByText('Faltan 3')).toBeInTheDocument()
     expect(screen.getByText('/tv4k/Beta')).toBeInTheDocument()
   })

@@ -43,7 +43,7 @@ function summaryLine(series: AllSeries): string {
     parts.push(`${series.episode_file_count}/${series.episode_count} episodios`)
   }
   if (typeof series.season_count === 'number' && series.season_count >= 1) {
-    parts.push(`${series.season_count} temporadas`)
+    parts.push(`${series.season_count} ${series.season_count === 1 ? 'temporada' : 'temporadas'}`)
   }
   return parts.join(' · ')
 }
