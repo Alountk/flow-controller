@@ -10,7 +10,7 @@ Branch `feat/series-v2` · delivery: ask-on-risk · tests: `pnpm -C frontend tes
 
 ## Tasks
 - T1 · S4 · inline · queue states in `PanelEpisodes` · done (RED 1 fail → GREEN 21/21)
-- T2 · S1,S2,S5 · inline · `SeriesV2List` · pending
+- T2 · S1,S2,S5 · inline · `SeriesV2List` · done (4/4; tests written with the component)
 - T3 · S3 · inline · page mode in `Series` and route · pending
 
 ## Log

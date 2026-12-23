@@ -4,13 +4,14 @@ import { Calendar } from '../features/calendar/Calendar.tsx'
 import { MediaPane, type MediaDetail, type MediaSelection } from '../features/media-pane/MediaPane.tsx'
 import { PanelEpisodes } from '../features/media-pane/SeriesEpisodesPanel.tsx'
 import { ReleaseSearchModal, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
-import { apiFetch } from '../shared/api/auth.ts'
+import { fetchRoutingFolders, type RoutingFolders } from '../features/release-search/helpers.ts'
+import { fetchWholeSeriesCatalog, inFolder, seriesClass, type SeriesClass } from '../features/quality/seriesClass.ts'
 import { episodeTagKey } from '../shared/utils/episodeTag.ts'
 import { episodeIdentity } from '../shared/utils/episodeView.ts'
 import { formatGrabMark } from '../shared/utils/grabMark.ts'
 import { errorMessage } from '../shared/utils/text.ts'
 import { PanelFiles, ROW_MISSING } from '../shared/ui/PanelFiles.tsx'
-import type { AllSeries, CalendarItem, PaginatedResponse, SeriesEpisode } from '../shared/types.ts'
+import type { AllSeries, CalendarItem, SeriesEpisode } from '../shared/types.ts'
 import './Sections.css'
 
 /**
@@ -65,24 +66,9 @@ const PANEL_NOTE =
  * otherwise — the note on screen says so.
  */
 
-type QualityClass = '4K' | '3D' | 'en biblioteca' | 'desconocida'
-
-const QUALITY_CLASSES: QualityClass[] = ['4K', '3D', 'en biblioteca', 'desconocida']
+const QUALITY_CLASSES: SeriesClass[] = ['4K', '3D', 'en biblioteca', 'desconocida']
 
 const CALIDAD_COLUMNS = ['Título', 'Año', 'Clase', 'Calidad', 'Ruta', 'Enrutado']
-
-interface RoutingFolders {
-  path4k: string
-  path3d: string
-}
-
-/** True when `path` is `folder` or lives under it. An unconfigured folder ("")
- *  matches nothing: empty means "not configured", never "everything". */
-function inFolder(path: string, folder: string): boolean {
-  if (!path || !folder) return false
-  const root = folder.endsWith('/') ? folder.slice(0, -1) : folder
-  return path === root || path.startsWith(`${root}/`)
-}
 
 /** Which routing folders hold the series, named by their settings keys; the
  *  cell renders "—" when it lives in neither. */
@@ -91,45 +77,6 @@ function routedIn(path: string, folders: RoutingFolders): string[] {
   if (inFolder(path, folders.path4k)) routed.push('path_4k')
   if (inFolder(path, folders.path3d)) routed.push('path_3d')
   return routed
-}
-
-/** The class of a series = where it lives: path_4k → 4K, path_3d → 3D,
- *  anything else (including a missing path) → en biblioteca. No quality is
- *  consulted, because Sonarr's list does not carry one. */
-function seriesClass(series: AllSeries, folders: RoutingFolders): QualityClass {
-  if (inFolder(series.path, folders.path4k)) return '4K'
-  if (inFolder(series.path, folders.path3d)) return '3D'
-  return 'en biblioteca'
-}
-
-/** The two routing folders, from GET /api/settings — the same document
- *  backend/config.py rebuilds PATH_4K/PATH_3D from. Absent keys and "" mean
- *  the same thing: not configured. */
-async function fetchRoutingFolders(): Promise<RoutingFolders> {
-  const res = await apiFetch('/api/settings', {})
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const body = (await res.json()) as { paths?: { path_4k?: string; path_3d?: string } }
-  return {
-    path4k: (body.paths?.path_4k ?? '').trim(),
-    path3d: (body.paths?.path_3d ?? '').trim(),
-  }
-}
-
-/** The whole catalogue in one request (page_size=0 is the endpoint's own
- *  "do not slice" signal), with every failure carried on the body: a failed
- *  fetch must never render as "nothing is in any class". */
-async function fetchCalidadSeries(): Promise<PaginatedResponse<AllSeries>> {
-  const res = await apiFetch('/api/wanted/series/all?page=1&page_size=0', {})
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { detail?: string }
-    return {
-      items: [],
-      total: 0,
-      error: typeof body.detail === 'string' ? body.detail : `HTTP ${res.status}`,
-    }
-  }
-  const body = (await res.json()) as PaginatedResponse<AllSeries>
-  return { ...body, items: body.items ?? [] }
 }
 
 function calidadSeriesDetail(series: AllSeries, folders: RoutingFolders): MediaDetail {
@@ -265,8 +212,8 @@ function CalidadSeries({
   selectedId: number | null
   onSelect: (selection: MediaSelection) => void
 }) {
-  const [classFilter, setClassFilter] = useState<QualityClass | 'todas'>('todas')
-  const titles = useQuery({ queryKey: ['calidad-series'], queryFn: fetchCalidadSeries })
+  const [classFilter, setClassFilter] = useState<SeriesClass | 'todas'>('todas')
+  const titles = useQuery({ queryKey: ['calidad-series'], queryFn: fetchWholeSeriesCatalog })
   const foldersQuery = useQuery({
     queryKey: ['routing-folders'],
     queryFn: fetchRoutingFolders,
@@ -315,7 +262,7 @@ function CalidadSeries({
   }
 
   const items = titles.data?.items ?? []
-  const counts = { '4K': 0, '3D': 0, 'en biblioteca': 0, 'desconocida': 0 } as Record<QualityClass, number>
+  const counts = { '4K': 0, '3D': 0, 'en biblioteca': 0, 'desconocida': 0 } as Record<SeriesClass, number>
   for (const series of items) counts[seriesClass(series, folders)] += 1
   const visible = classFilter === 'todas' ? items : items.filter((s) => seriesClass(s, folders) === classFilter)
 
