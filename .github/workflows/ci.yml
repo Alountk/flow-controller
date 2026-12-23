@@ -414,8 +414,16 @@ jobs:
           docker push "$IMAGE:sha-$SHORT_SHA"
           echo "✅ Image pushed: $IMAGE:latest and $IMAGE:sha-$SHORT_SHA"
 
-      # No Portainer webhook: stack auto-redeploy by webhook is Pro-only and
-      # this deployment is CE — deploys are a manual pull + redeploy.
+      - name: Desplegar en Komodo
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          SECRET: ${{ secrets.KOMODO_WEBHOOK_SECRET }}
+        run: |
+          BODY='{"ref":"refs/heads/main"}'
+          SIG=$(printf %s "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')
+          curl -fsS -m 120 -X POST -H 'Content-Type: application/json' \
+            -H "X-Hub-Signature-256: sha256=$SIG" -d "$BODY" \
+            https://komodo-hooks.androemda-surf.uk/listener/github/stack/flow-controller/deploy
 
       - name: Keep only 5 latest versions
         uses: actions/delete-package-versions@v5
