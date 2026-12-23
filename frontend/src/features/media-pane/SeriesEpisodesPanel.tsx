@@ -8,9 +8,11 @@ import {
   episodeState,
   groupBySeason,
   qualityBadge,
+  queueEpisodeState,
   seasonLabel,
 } from '../../shared/utils/episodeView.ts'
 import { errorMessage } from '../../shared/utils/text.ts'
+import { useEpisodeQueue } from './hooks/useEpisodeQueue.ts'
 import { ROW_MISSING } from '../../shared/ui/PanelFiles.tsx'
 import type { SeriesEpisode } from '../../shared/types.ts'
 
@@ -56,6 +58,7 @@ function EpisodesList({
     queryKey: ['series-episodes', seriesId],
     queryFn: () => fetchSeriesEpisodes(seriesId),
   })
+  const queueByEpisode = useEpisodeQueue()
   if (query.isPending) return <p className="sec-tab-note">Cargando episodios…</p>
   if (query.isError) {
     return (
@@ -124,6 +127,8 @@ function EpisodesList({
               const key = episodeIdentity(ep)
               const isMarked = key === markedKey
               const badge = qualityBadge(ep.quality)
+              const entry = ep.id != null ? queueByEpisode.get(ep.id) : undefined
+              const queued = entry ? queueEpisodeState(entry) : null
               return (
                 <div
                   key={key}
@@ -144,7 +149,9 @@ function EpisodesList({
                       {episodeTagKey(ep.season_number ?? 0, ep.episode_number ?? 0)}
                     </span>
                     <span className="sec-ep-name">{ep.title}</span>
-                    <span className={`sec-ep-pill${pillTone(ep)}`}>{episodeState(ep)}</span>
+                    <span className={`sec-ep-pill${queued ? ` is-${queued.tone}` : pillTone(ep)}`}>
+                      {queued?.label ?? episodeState(ep)}
+                    </span>
                   </div>
                   <div className="sec-ep-bot">
                     <span className="sec-ep-date">

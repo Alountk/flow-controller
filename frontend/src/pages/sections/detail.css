@@ -264,6 +264,21 @@
   border-color: var(--border);
 }
 
+/* The queue's word for this episode, over the file state. */
+.sec-ep-pill.is-warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+.sec-ep-pill.is-bad {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 35%, transparent);
+}
+
+.sec-ep-pill.is-neutral {
+  border-color: var(--border);
+}
+
 .sec-ep-date {
   font-size: 11px;
   color: var(--text-dim2);

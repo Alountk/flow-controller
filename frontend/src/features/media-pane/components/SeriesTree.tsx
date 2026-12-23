@@ -1,10 +1,9 @@
-import { Fragment, useContext, useMemo, useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Icon } from '../../../shared/ui/Icon.tsx'
 import { useQuery } from '@tanstack/react-query'
-import type { AllSeries, DownloadEntry, SeriesEpisode } from '../../../shared/types.ts'
+import type { AllSeries, SeriesEpisode } from '../../../shared/types.ts'
 import { fetchSeriesEpisodes } from '../../../shared/api/wanted.ts'
-import { fetchDownloads } from '../../../shared/api/downloads.ts'
-import { EventStreamContext } from '../../../shared/hooks/useEventStream.ts'
+import { useEpisodeQueue } from '../hooks/useEpisodeQueue.ts'
 import { episodeTagKey } from '../../../shared/utils/episodeTag.ts'
 import {
   episodeFileState,
@@ -78,23 +77,8 @@ function SeriesEpisodes({ seriesId }: { seriesId: number }) {
     queryKey: ['series-episodes', seriesId],
     queryFn: () => fetchSeriesEpisodes(seriesId),
   })
-  const { connected } = useContext(EventStreamContext)
-  // The queue cross (T4), on the dashboard's own key: the SSE invalidation
-  // and the 10 s fallback poll are shared with it. This read NEVER degrades
-  // the episode block — its error is ignored on purpose: no data → the pills
-  // stay on `has_file` (S5).
-  const downloadsQuery = useQuery({
-    queryKey: ['downloads'],
-    queryFn: fetchDownloads,
-    refetchInterval: connected ? false : 10000,
-  })
-  const queueByEpisode = useMemo(() => {
-    const byEpisode = new Map<number, DownloadEntry>()
-    for (const d of downloadsQuery.data?.downloads ?? []) {
-      if (d.episode_id != null) byEpisode.set(d.episode_id, d)
-    }
-    return byEpisode
-  }, [downloadsQuery.data])
+  // The queue cross (T4) never degrades the episode block: no data, no change.
+  const queueByEpisode = useEpisodeQueue()
   if (query.isPending) return <div className="wanted-loading">Cargando episodios…</div>
   // Two failure shapes, both reads that failed — never "no episodes".
   if (query.isError) {

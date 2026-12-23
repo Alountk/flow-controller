@@ -361,7 +361,7 @@ function App() {
 
             {page === 'peliculas' && <Peliculas layout="page" />}
 
-            {page === 'series' && <Series />}
+            {page === 'series' && <Series layout="page" />}
 
             {page === 'estrenos' && <Estrenos />}
 

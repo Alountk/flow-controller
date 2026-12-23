@@ -2,14 +2,15 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Calendar } from '../features/calendar/Calendar.tsx'
 import { MediaPane, type MediaDetail, type MediaSelection } from '../features/media-pane/MediaPane.tsx'
-import { ReleaseSearchModal, fetchOwnGrabs, grabsIdKindOf, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
+import { ReleaseSearchModal, type ReleaseSearchItem } from '../features/release-search/ReleaseSearchModal.tsx'
+import { GrabHistory } from '../features/release-search/GrabHistory.tsx'
 import { fetchRoutingFolders } from '../features/release-search/helpers.ts'
 import { PeliculasV2List } from './PeliculasV2List.tsx'
 import { QuickActionsMenu } from './QuickActionsMenu.tsx'
 import { ScanModal, type ScanItem } from '../features/media-pane/components/ScanModal.tsx'
 import { formatGrabMark } from '../shared/utils/grabMark.ts'
 import { errorMessage } from '../shared/utils/text.ts'
-import { PanelFiles, ROW_MISSING } from '../shared/ui/PanelFiles.tsx'
+import { PanelFiles } from '../shared/ui/PanelFiles.tsx'
 import { ProbeLibraryCard } from '../shared/ui/ProbeLibraryCard.tsx'
 import { CalidadMovies } from '../features/quality/CalidadMovies.tsx'
 import type { CalendarItem } from '../shared/types.ts'
@@ -196,63 +197,6 @@ function selectedRowFacts(
       typeof row.grabbed_destination === 'string' ? row.grabbed_destination : null,
     seriesId: null,
   }
-}
-
-/** The Historial tab: THIS app's own request log for the title
- *  (GET /api/grabs — every download we asked for), never
- *  /api/auto-copy/history, a global log that would imply a per-item history
- *  that does not exist. The row's own record stands in only while the log
- *  loads; a failed read is unknown, never "we never asked". */
-function PanelHistory({ facts, release }: { facts: RowFacts; release: ReleaseSearchItem }) {
-  const kind = grabsIdKindOf(release)
-  const historyQuery = useQuery({
-    queryKey: ['grabs', release.source, kind, release.id],
-    queryFn: () => fetchOwnGrabs(release.source, kind, release.id),
-    retry: false,
-  })
-
-  if (facts.state === 'empty') return null
-  if (facts.state === 'missing') return <p className="sec-tab-note">{ROW_MISSING}</p>
-  if (historyQuery.isLoading) {
-    // The row's own record is a fact from the same log — fine to show while
-    // the full list loads; with no record there is nothing known yet.
-    if (facts.grabbedAt == null) return <p className="sec-tab-note">Cargando peticiones…</p>
-    return (
-      <dl className="sec-history">
-        <dt>Pedido el</dt>
-        <dd>{new Date(facts.grabbedAt * 1000).toLocaleDateString('es-ES')}</dd>
-        <dt>Enviado a</dt>
-        {/* null destination means the arr's own library, per the type's contract. */}
-        <dd>{facts.grabbedDestination ?? 'Biblioteca del arr'}</dd>
-      </dl>
-    )
-  }
-  if (historyQuery.isError) return <p className="sec-tab-note">No se pudo leer el historial de peticiones</p>
-  const requests = historyQuery.data ?? []
-  if (requests.length === 0) return <p className="sec-tab-note">Nunca se pidió desde la app</p>
-  return (
-    <>
-      {requests.map((grab, index) => (
-        <dl className="sec-history" key={`${grab.grabbed_at ?? 'x'}-${index}`}>
-          {grab.grabbed_at != null && (
-            <Fragment>
-              <dt>Pedido el</dt>
-              <dd>{new Date(grab.grabbed_at * 1000).toLocaleDateString('es-ES')}</dd>
-            </Fragment>
-          )}
-          {grab.quality && (
-            <Fragment>
-              <dt>Calidad</dt>
-              <dd>{grab.quality}</dd>
-            </Fragment>
-          )}
-          <dt>Enviado a</dt>
-          {/* null destination means the arr's own library, per the type's contract. */}
-          <dd>{grab.destination ?? 'Biblioteca del arr'}</dd>
-        </dl>
-      ))}
-    </>
-  )
 }
 
 interface PeliculasProps {
@@ -595,7 +539,7 @@ export function Peliculas({ layout = 'split' }: PeliculasProps) {
             ) : (
               <p className="sec-tab-note">Cargando carpetas…</p>
             ))}
-          {selected && detailTab === 'Historial' && <PanelHistory facts={facts} release={selected.release} />}
+          {selected && detailTab === 'Historial' && <GrabHistory facts={facts} release={selected.release} />}
 
           <p className="sec-panel-note">{PANEL_NOTE}</p>
         </section>
