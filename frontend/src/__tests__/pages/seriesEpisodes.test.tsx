@@ -392,3 +392,33 @@ describe('Series · the Episodios tab', () => {
     expect(releaseBodies(fn)[0].id).not.toBe(21)
   })
 })
+
+describe('Series · the queue speaks through the episode pill', () => {
+  beforeEach(() => {
+    window.location.hash = ''
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows "Descargando" for the queued episode and keeps the file state elsewhere', async () => {
+    const base = stubFetch()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes('/api/downloads')
+          ? ok({ downloads: [{ episode_id: 15, status: 'downloading' }] })
+          : base(input, init),
+      ),
+    )
+    renderSection(Series)
+    fireEvent.click((await screen.findByText('Some Show')).closest('.sec-row') as HTMLElement)
+
+    await screen.findByText('S01E01')
+    await waitFor(() =>
+      expect(within(episodeRow('Módulo Aurora')).getByText('Descargando')).toBeInTheDocument(),
+    )
+    expect(within(episodeRow('Eclipse')).getByText('Falta')).toBeInTheDocument()
+  })
+})
