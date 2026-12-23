@@ -5,7 +5,7 @@
 
 ## Novedades 2026-11-16 (#347–#360; lo anterior puede estar desfasado)
 
-**Despliegue**: pendiente de redeploy en Portainer (manual). Tras él, definir `FORWARDED_ALLOW_IPS=111.111.111.119` (IP de Nginx Proxy Manager; confirmar que es la que ve flow-controller) y levantar el servicio `docker-socket-proxy` del compose.
+**Despliegue automático**: al terminar el CI en main, un webhook firmado avisa a Komodo, que descarga :latest y redespliega. Komodo además revisa cada hora si hay imagen nueva. Pendiente: definir `FORWARDED_ALLOW_IPS=111.111.111.119` (IP de Nginx Proxy Manager; confirmar que es la que ve flow-controller) y levantar el servicio `docker-socket-proxy` del compose.
 
 ### Seguimiento (#347–#355, #359)
 - Una sola lista con pestañas Activas/Completadas/Errores (decisión #213, sin franja de resumen); filas de 4 columnas con stepper; barra de barrido compacta; filas de copia/mixer.
@@ -36,7 +36,7 @@
 
 ## Novedades 2026-11-13 (posteriores a #256; el resto del documento es anterior y puede estar desfasado)
 
-**Despliegue**: no verificado si lo siguiente está en producción; el deploy es manual (pull + redeploy en Portainer).
+**Despliegue automático**: al terminar el CI en main, un webhook firmado avisa a Komodo, que descarga :latest y redespliega. Komodo además revisa cada hora si hay imagen nueva.
 
 ### Acceso (login) — #322 y seguimientos
 - Un único administrador (`users.id=1`) + contraseña scrypt en `CONFIG_DIR/auth.db`; sesión en cookie `fc_session` (HttpOnly, SameSite=Strict, token guardado como SHA-256). Doc de la feature: `odd/tasks/login-auth.md`.
@@ -80,13 +80,8 @@ Verificado en prod: asset
 `index-Beb5VUb0.js` (F1–F4 completos, marcadores presentes), `GET /api/amule/health`
 → 401 (ruta presente y protegida), raíz 200. Sigue NPM proxyando `/api/events`.
 
-**Deploy = manual**: cada merge a main publica `ghcr.io/alountk/flow-controller:latest`
-(+ tag `sha-XXXX`) en el job `docker-push`, pero **no hay webhook**: el auto-redeploy de
-stacks por webhook es funcionalidad **Pro** de Portainer y esta instalación es CE (el POST
-siempre devolvió 204 sin efecto). Tras cada merge: **pull + redeploy manual** en Portainer
-(`docker compose -f docker-compose.deploy.yml pull && up -d` equivale). El endpoint
-residual de webhook fue **borrado de la UI de Portainer** el 2026-10-29 por el usuario
-(limpieza final de #253; repo+secret ya estaban eliminados).
+**Despliegue automático**: al terminar el CI en main, un webhook firmado avisa a Komodo, que descarga :latest y redespliega. Komodo además revisa cada hora si hay imagen nueva.
+Cada merge publica `ghcr.io/alountk/flow-controller:latest` (+ tag `sha-XXXX`) en el job `docker-push`.
 
 **Verde**: `main` en `a4c6dd9` (merge PR #256 amule-control; docs de entrega L6/L7
 posteriores); run post-merge de main **pass** (backend-tests, frontend-build,
